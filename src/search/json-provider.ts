@@ -26,6 +26,8 @@ export type JsonSearchProviderOptions = {
   httpFailureMessage?: (status: number) => string | undefined;
   /** Replaces the generic "did not match the expected format" wording. */
   badResponseMessage?: string;
+  /** Fixed wording for transports that may include credentials in thrown errors. */
+  transportFailureMessage?: string;
   /** Providers that report the failure inside a 2xx body instead of a 4xx (see classifyEnvelopeFailure). */
   bodyFailure?: (json: unknown) => EnvelopeFailure | undefined;
 };
@@ -63,7 +65,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
       // No init for plain GETs, so callers and tests see fetch(url) exactly.
       response = await (requestInit ? fetchImpl(url, requestInit) : fetchImpl(url));
     } catch (thrown) {
-      const message = thrown instanceof Error ? thrown.message : String(thrown);
+      const message = options.transportFailureMessage ?? (thrown instanceof Error ? thrown.message : String(thrown));
       return error('FETCH_FAILED', `${label} search request failed: ${message}`, { kind: 'transient' });
     }
 
@@ -71,7 +73,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     try {
       parts = await readResponseParts(response);
     } catch (thrown) {
-      const message = thrown instanceof Error ? thrown.message : String(thrown);
+      const message = options.transportFailureMessage ?? (thrown instanceof Error ? thrown.message : String(thrown));
       return error('FETCH_FAILED', `${label} search response could not be read: ${message}`, { kind: 'transient' });
     }
     if (!response.ok) {
