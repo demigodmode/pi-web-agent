@@ -11,6 +11,7 @@ import { createResearchWorkflow } from '../../src/orchestration/index.js';
 import { createWebExploreTool } from '../../src/tools/web-explore.js';
 import extension from '../../src/extension.js';
 import { createHttpFetcher } from '../../src/fetch/http-fetch.js';
+import { planSearchQueries } from '../../src/orchestration/query-planner.js';
 
 const KEY = "fixture-context-quote'\\secret";
 const ENDPOINT = 'https://api.context.dev/v1/web/search';
@@ -93,6 +94,19 @@ describe('Context through native HTTP', () => {
     expect((await createContextSearchTool({ fetchImpl: transport })({ query: 'query' })).error?.failure?.kind).toBe('not_configured');
     expect((await provider()({ query: '  ' })).error?.failure?.kind).toBe('bad_request');
     expect(requests).toHaveLength(0);
+  });
+  it.each([
+    ['ASCII boundary', 'a'.repeat(500), true],
+    ['ASCII over limit', 'a'.repeat(501), false],
+    ['Unicode boundary', '🧭'.repeat(500), true],
+    ['Unicode over limit', '🧭'.repeat(501), false]
+  ] as const)('validates the planned %s query before HTTP', async (_name, query, allowed) => {
+    const planned = planSearchQueries({ originalQuery: query, passIndex: 0, previousQueries: [], gaps: [] })[0];
+    const result = await provider()({ query: planned });
+    expect(result.status).toBe(allowed ? 'ok' : 'error');
+    expect(requests).toHaveLength(allowed ? 1 : 0);
+    if (allowed) expect(requests[0].body.query).toBe(query);
+    else expect(result.error?.failure?.kind).toBe('bad_request');
   });
   it.each(['failed-highlights', 'unknown-code', 'empty-highlights'])('uses description for %s', async (scenario) => {
     mode = scenario;

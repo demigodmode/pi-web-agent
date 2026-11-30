@@ -11,6 +11,8 @@ export type JsonSearchProviderOptions = {
   apiKey?: string;
   requiresKey?: boolean;
   missingKeyMessage?: string;
+  /** Provider query limit, measured in Unicode code points. */
+  maxQueryCharacters?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
   request: (query: string) => { url: string; init?: RequestInit };
@@ -51,6 +53,9 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     const normalizedQuery = query.trim();
     if (!normalizedQuery) {
       return error('INVALID_QUERY', 'Query must not be empty.', { kind: 'bad_request' });
+    }
+    if (options.maxQueryCharacters !== undefined && Array.from(normalizedQuery).length > options.maxQueryCharacters) {
+      return error('INVALID_QUERY', `${label} query must not exceed ${options.maxQueryCharacters} characters.`, { kind: 'bad_request' });
     }
     if (requiresKey && !options.apiKey?.trim()) {
       return error('BACKEND_CONFIG_INVALID', options.missingKeyMessage ?? `${label} search is not configured.`, {

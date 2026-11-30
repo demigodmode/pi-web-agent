@@ -48,6 +48,7 @@ export function createContextSearchTool({ apiKey, fetchImpl = fetch }: { apiKey?
     label: 'Context',
     apiKey,
     missingKeyMessage: 'Context search requires CONTEXT_DEV_API_KEY.',
+    maxQueryCharacters: 500,
     transportFailureMessage: 'the request did not complete',
     badResponseMessage: 'Context returned an invalid or partial search response.',
     fetchImpl,
