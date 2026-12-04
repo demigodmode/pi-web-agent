@@ -7,7 +7,7 @@ import { createGuardedFetch } from '../fetch/guarded-fetch.js';
 import { startGuardProxy, type GuardProxy, type GuardProxyOptions } from '../fetch/guard-proxy.js';
 import { createGuardProxyFetch, type GuardProxyFetch } from '../fetch/guard-proxy-fetch.js';
 import { createNetworkGuard, findGuardError, type NetworkGuard } from '../fetch/network-guard.js';
-import { createBraveSearchTool } from '../search/brave.js';
+import { createBraveSearchTool, createMonidSearchTool } from '../search/brave.js';
 import { createYouComSearchTool } from '../search/youcom.js';
 import { fetchDuckDuckGoHtml } from '../search/duckduckgo.js';
 import { createExaSearchTool } from '../search/exa.js';
@@ -304,8 +304,11 @@ export function createBackendSet(
           ? createSearxngSearch({ baseUrl, options: config.search.options, fetchImpl })
           : invalidSearxngSearch();
       }
-      case 'brave':
+      case 'brave': {
+        const monidKey = process.env.MONID_API_KEY?.trim();
+        if (monidKey) return createMonidSearchTool({ apiKey: monidKey, fetchImpl });
         return createBraveSearch({ apiKey: process.env.PI_WEB_AGENT_BRAVE_API_KEY, fetchImpl });
+      }
       case 'youcom':
         return createYouComSearch({ apiKey: process.env.YDC_API_KEY, fetchImpl });
       case 'exa':

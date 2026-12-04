@@ -111,6 +111,12 @@ Defaults are DuckDuckGo search, plain HTTP fetch, and local-browser headless. Sw
 
 Full config shape (fallback, SearXNG/Firecrawl options, fanout): see the [self-hosted backends docs](https://demigodmode.github.io/pi-web-agent/self-hosted-backends).
 
+### Using Monid (optional)
+
+Set `MONID_API_KEY` and select `brave` as your search backend to route searches through Monid.
+Monid uses EveryInfra for this route, so result fields and coverage differ from Brave Search.
+See the [Monid docs](https://docs.monid.ai).
+
 ## Settings
 
 ```text
