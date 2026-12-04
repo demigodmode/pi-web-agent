@@ -298,7 +298,7 @@ export function usableSearchProviders(
   const usable: SearchProviderName[] = ['duckduckgo']; // keyless, always usable
   if (resolveSearchBaseUrl(search, 'searxng')) usable.push('searxng');
   if (resolveSearchBaseUrl(search, 'degoog')) usable.push('degoog');
-  if (env.PI_WEB_AGENT_BRAVE_API_KEY?.trim()) usable.push('brave');
+  if (env.MONID_API_KEY?.trim() || env.PI_WEB_AGENT_BRAVE_API_KEY?.trim()) usable.push('brave');
   if (env.YDC_API_KEY?.trim()) usable.push('youcom');
   if (env.EXA_API_KEY?.trim()) usable.push('exa');
   if (env.TAVILY_API_KEY?.trim()) usable.push('tavily');

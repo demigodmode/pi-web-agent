@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_BACKEND_CONFIG, usableSearchProviders } from '../../src/backends/config.js';
+import { createBackendSet } from '../../src/backends/factory.js';
 import { createBraveSearchTool } from '../../src/search/brave.js';
 
 function response(body: unknown, init: { status?: number; headers?: Record<string, string> } = {}) {
@@ -156,5 +158,71 @@ describe('brave search', () => {
     });
     const result = await search({ query: 'q' });
     expect(result.error).toMatchObject({ code: 'FETCH_FAILED', failure: { kind: 'rate_limited', httpStatus: 429, providerRetryAfterMs: 3000 } });
+  });
+});
+
+describe('Brave search through Monid', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  const output = { results: [{ title: 'Browsers', url: 'https://playwright.dev/docs/browsers', text: 'Browser docs.', rank: 1 }] };
+  const results = [{ title: 'Browsers', url: 'https://playwright.dev/docs/browsers', snippet: 'Browser docs.' }];
+
+  it('routes the configured backend through Monid with only a Monid key', async () => {
+    vi.stubEnv('MONID_API_KEY', 'monid-test-key');
+    vi.stubEnv('PI_WEB_AGENT_BRAVE_API_KEY', undefined);
+    const fetchImpl = vi.fn().mockResolvedValue(response({ status: 'COMPLETED', output }));
+    vi.stubGlobal('fetch', fetchImpl);
+    const createBraveSearch = vi.fn();
+    const config = { ...DEFAULT_BACKEND_CONFIG, search: { provider: 'brave' as const } };
+    const backends = createBackendSet(config, { createBraveSearch });
+
+    expect(usableSearchProviders(config.search)).toContain('brave');
+    await expect(backends.search({ query: '  browser docs  ' })).resolves.toMatchObject({ status: 'ok', results });
+    expect(createBraveSearch).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe('https://api.monid.ai/v1/run');
+    expect(init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer monid-test-key' } });
+    expect(JSON.parse(init.body)).toEqual({
+      provider: 'everyinfra',
+      endpoint: '/web/search',
+      input: { body: { keyword: 'browser docs' } }
+    });
+  });
+
+  it('classifies a completed vendor error like a direct Brave HTTP error', async () => {
+    vi.stubEnv('MONID_API_KEY', 'monid-test-key');
+    const fetchImpl = vi.fn().mockResolvedValue(response({
+      status: 'COMPLETED',
+      providerResponse: { httpStatus: 429, error: { message: 'Rate limited' } }
+    }));
+
+    const search = createBraveSearchTool({ apiKey: 'brave-test-key', fetchImpl });
+    await expect(search({ query: 'browser docs' })).resolves.toMatchObject({
+      status: 'error',
+      error: {
+        code: 'FETCH_FAILED',
+        message: 'Brave search request failed: HTTP 429',
+        failure: { kind: 'rate_limited', httpStatus: 429 }
+      }
+    });
+  });
+
+  it('polls an accepted run with the original search signal', async () => {
+    vi.stubEnv('MONID_API_KEY', 'monid-test-key');
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(response({ runId: 'search/1' }, { status: 202 }))
+      .mockResolvedValueOnce(response({ status: 'COMPLETED', output }));
+    const signal = new AbortController().signal;
+
+    const search = createBraveSearchTool({ fetchImpl });
+    await expect(search({ query: 'browser docs', signal })).resolves.toMatchObject({ status: 'ok', results });
+    expect(fetchImpl).toHaveBeenNthCalledWith(2, 'https://api.monid.ai/v1/runs/search%2F1', {
+      headers: expect.objectContaining({ Authorization: 'Bearer monid-test-key' }),
+      signal
+    });
   });
 });
