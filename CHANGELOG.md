@@ -13,7 +13,7 @@ The format is intentionally simple and release-oriented.
 - None.
 
 ### Fixed
-- None.
+- `web_explore` now shows up in the Available tools list of the system prompt, so the model knows it's there (#153).
 
 ### Breaking
 - None.
