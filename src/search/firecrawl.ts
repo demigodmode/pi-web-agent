@@ -7,6 +7,7 @@ export function createFirecrawlSearchTool({ apiKey, fetchImpl = fetch }: { apiKe
   return createJsonSearchProvider({
     name: 'firecrawl',
     label: 'Firecrawl',
+    failureProvider: 'firecrawl-search',
     apiKey,
     missingKeyMessage: 'Firecrawl search requires PI_WEB_AGENT_FIRECRAWL_API_KEY.',
     fetchImpl,
@@ -19,7 +20,7 @@ export function createFirecrawlSearchTool({ apiKey, fetchImpl = fetch }: { apiKe
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey ?? ''}`
         },
-        body: JSON.stringify({ query, limit: 10, origin: 'pi-web-agent' })
+        body: JSON.stringify({ query, limit: 10 })
       }
     }),
     normalize: (json) => {

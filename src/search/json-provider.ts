@@ -1,4 +1,4 @@
-import { classifyHttpFailure, readResponseParts, type EnvelopeFailure } from '../backends/provider-failure.js';
+import { classifyHttpFailure, readResponseParts, type ClassifiedProvider, type EnvelopeFailure } from '../backends/provider-failure.js';
 import { buildSearchPresentation } from '../presentation/search-presentation.js';
 import type { FailureInfo, SearchInput, SearchProviderName, SearchResult, WebSearchResponse } from '../types.js';
 
@@ -7,6 +7,8 @@ export type Normalized = { rawCount: number; results: SearchResult[] };
 export type JsonSearchProviderOptions = {
   name: Exclude<SearchProviderName, 'duckduckgo'>;
   label: string;
+  /** Which classifyHttpFailure rules apply to a non-2xx status; defaults to name. */
+  failureProvider?: ClassifiedProvider;
   /** Omit for providers that need no key (SearXNG, keyless Tavily). */
   apiKey?: string;
   requiresKey?: boolean;
@@ -76,7 +78,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     }
     if (!response.ok) {
       const message = options.httpFailureMessage?.(response.status) ?? `${label} search request failed: HTTP ${response.status}`;
-      return error('FETCH_FAILED', message, classifyHttpFailure(name, parts, now()));
+      return error('FETCH_FAILED', message, classifyHttpFailure(options.failureProvider ?? name, parts, now()));
     }
 
     const badResponse = () =>

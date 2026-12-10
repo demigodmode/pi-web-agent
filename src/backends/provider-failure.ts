@@ -1,7 +1,7 @@
 import type { FailureInfo, FailureKind, SearchProviderName } from '../types.js';
 import { parseRetryAfter } from './failure.js';
 
-export type ClassifiedProvider = SearchProviderName;
+export type ClassifiedProvider = SearchProviderName | 'firecrawl-search';
 
 export type ResponseParts = {
   status: number;
@@ -91,6 +91,10 @@ export function classifyHttpFailure(provider: ClassifiedProvider, parts: Respons
     }
   } else if (provider === 'firecrawl') {
     // Source: https://docs.firecrawl.dev/api-reference/errors
+    if (status === 402) kind = 'quota_exhausted';
+  } else if (provider === 'firecrawl-search') {
+    // Source: https://docs.firecrawl.dev/api-reference/errors
+    // Search only: a fetch 403 can be a single page Firecrawl refuses, so it must not disable fetch.
     if (status === 402) kind = 'quota_exhausted';
     else if (status === 403) kind = 'auth_failed';
   } else if (provider === 'youcom') {

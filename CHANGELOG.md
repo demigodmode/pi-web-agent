@@ -7,7 +7,7 @@ The format is intentionally simple and release-oriented.
 ## Unreleased
 
 ### Added
-- None.
+- A `firecrawl` search backend for [Firecrawl](https://www.firecrawl.dev/?utm_source=pi-web-agent&utm_medium=integration) (#151). It's opt-in: set `PI_WEB_AGENT_FIRECRAWL_API_KEY` (the key Firecrawl fetch already reads) and select `firecrawl` under Backends or list it in fanout. The key alone doesn't turn it on.
 
 ### Changed
 - None.

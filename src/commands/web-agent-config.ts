@@ -441,12 +441,6 @@ export function buildBackendSettingsItems(
       values: ['env var']
     },
     {
-      id: 'backend:secret:firecrawl',
-      label: 'Firecrawl API key',
-      currentValue: 'env var',
-      values: ['env var']
-    },
-    {
       id: 'backend:secret:google-serp',
       label: 'Google SERP API key',
       currentValue: 'env var',

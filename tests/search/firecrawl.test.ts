@@ -17,10 +17,9 @@ const documented200 = {
       {
         url: 'https://a.example/agents',
         title: 'Building effective agents',
-        description: 'Agents are systems where models direct their own processes.',
-        position: 1
+        description: 'Agents are systems where models direct their own processes.'
       },
-      { title: 'No URL', description: 'dropped', position: 2 }
+      { title: 'No URL', description: 'dropped' }
     ]
   },
   creditsUsed: 2,
@@ -42,7 +41,7 @@ describe('firecrawl search', () => {
     expect(url).toBe('https://api.firecrawl.dev/v2/search');
     expect(init.method).toBe('POST');
     expect(init.headers.Authorization).toBe('Bearer fc-key');
-    expect(JSON.parse(init.body)).toEqual({ query: 'agents', limit: 10, origin: 'pi-web-agent' });
+    expect(JSON.parse(init.body)).toEqual({ query: 'agents', limit: 10 });
   });
 
   it('caps long descriptions at 500 characters', async () => {
