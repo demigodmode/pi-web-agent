@@ -58,8 +58,21 @@ function plainFormat(contentType: string, url: string): 'markdown' | 'text' {
   return /\.(?:md|markdown|mdx)$/.test(name) || MARKDOWN_FILE_NAMES.has(name) ? 'markdown' : 'text';
 }
 
+// Only a block that opens on the very first line counts, so a later `---` rule is left alone.
+function splitFrontMatter(text: string): { declaredTitle?: string; prose: string } {
+  const match = text.match(/^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/);
+  if (!match) return { prose: text };
+  const rawTitle = match[1]?.match(/^title:[ \t]*(.*?)[ \t]*$/m)?.[1]?.replace(/^(["'])(.*)\1$/, '$2').trim();
+  return {
+    ...(rawTitle ? { declaredTitle: rawTitle } : {}),
+    prose: text.slice(match[0].length).replace(/^\n+/, '')
+  };
+}
+
 function plainTitle(text: string, url: string): string | undefined {
-  for (const line of text.split('\n', 30)) {
+  const { declaredTitle, prose } = splitFrontMatter(text);
+  if (declaredTitle) return declaredTitle;
+  for (const line of prose.split('\n', 30)) {
     const heading = line.match(/^\s{0,3}#\s+(.+?)\s*#*\s*$/)?.[1];
     if (heading) return heading;
   }
@@ -305,7 +318,7 @@ export function createHttpFetcher({
     }
 
     const text = raw.replace(/\r\n?/g, '\n');
-    if (!text.trim()) {
+    if (!splitFrontMatter(text).prose.trim()) {
       return {
         status: 'unsupported', url: response.url, metadata: { method: 'http', cacheHit: false, contentType },
         error: { code: 'EMPTY_BODY', message: 'The page returned no text.' }
@@ -315,14 +328,15 @@ export function createHttpFetcher({
     const finalUrl = response.url || url;
     const format = plainFormat(contentType, finalUrl);
     const note = finalUrlAgentFileNote(finalUrl);
+    const { prose } = splitFrontMatter(text);
     const selection = query
-      ? selectRelevantContent({ source: text, format, query, maxLength: PLAIN_TEXT_MAX_CHARS })
+      ? selectRelevantContent({ source: prose, format, query, maxLength: PLAIN_TEXT_MAX_CHARS })
       : undefined;
     const content = {
       title: plainTitle(text, finalUrl),
-      text: selection?.text ?? clipCodePoints(text, PLAIN_TEXT_MAX_CHARS),
+      text: selection?.text ?? clipCodePoints(prose, PLAIN_TEXT_MAX_CHARS),
       sourceSafety: {
-        flaggedParagraphs: note ? [] : detectAgentDirectedParagraphs(text, format),
+        flaggedParagraphs: note ? [] : detectAgentDirectedParagraphs(prose, format),
         agentNotes: note ? [note] : []
       },
       ...(selection?.anchor ? { sectionAnchor: selection.anchor } : {})
@@ -336,7 +350,7 @@ export function createHttpFetcher({
         method: 'http', cacheHit: false, contentType,
         retrievalCut: body.cut,
         selectionOmitted: selection?.omitted ?? false,
-        truncated: selection ? selection.omitted : codePoints(text) >= PLAIN_TEXT_MAX_CHARS
+        truncated: selection ? selection.omitted : codePoints(prose) >= PLAIN_TEXT_MAX_CHARS
       }
     };
   };
