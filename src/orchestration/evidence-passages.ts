@@ -1,3 +1,5 @@
+import { matchingTerms } from '../extract/matching-terms.js';
+
 const MAX_PASSAGES = 3;
 const MAX_PASSAGE_CHARS = 900;
 
@@ -71,14 +73,11 @@ function splitLongCandidate(part: string): string[] {
 }
 
 function termsOf(text: string): Set<string> {
-  return new Set(
-    (text.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [])
-      .filter((term) => [...term].length >= 3)
-  );
+  return new Set(matchingTerms(text.normalize('NFC').toLowerCase(), 'passage'));
 }
 
 function queryTokens(query: string): string[] {
-  return query.replace(/https?:\/\/\S+/g, '').normalize('NFC').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}.]*/gu) ?? [];
+  return matchingTerms(query.replace(/https?:\/\/\S+/g, '').normalize('NFC'), 'query');
 }
 
 function numericTokens(text: string): Set<string> {
@@ -101,7 +100,7 @@ function isBoilerplate(text: string): boolean {
 
 export function rankEvidencePassages(text: string, query: string): PassageCandidate[] {
   const tokens = queryTokens(query);
-  const terms = new Set(tokens.map((token) => token.toLowerCase()).filter((term) => Array.from(term).length >= 3));
+  const terms = new Set(tokens.map((token) => token.toLowerCase()));
   const numbers = numericTokens(query);
   const properNames = new Set(tokens.filter((token) => /^\p{Lu}/u.test(token) && Array.from(token).length >= 3));
   const candidates = splitEvidenceParagraphs(text).flatMap((paragraph) => {
