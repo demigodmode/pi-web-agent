@@ -209,9 +209,11 @@ function buildMetadata({
   presentationStats?: PresentationStats;
   requiredSourceFailures?: RequiredSourceFailure[];
 }) {
+  const siteBlockedReads = allGaps.filter((gap) => gap.failure?.kind === 'site_blocks_automation').length;
   return {
     searchPasses: executedQueries.length,
     fetchedPages: allEvidence.length + allGaps.length + allLowValueOutcomes.length,
+    ...(siteBlockedReads ? { siteBlockedReads } : {}),
     headlessAttempts: budget?.headless ?? headlessAttempts,
     exhaustedBudget,
     caveatReasons,
@@ -363,8 +365,10 @@ export function createResearchOrchestrator({
       };
       const requiredFailure = (url: string, reason: RequiredSourceFailure['reason'], code: string, message: string, failure?: RequiredSourceFailure['failure']) => {
         requiredSourceFailures.push({ url, reason, code, message, ...(failure ? { failure } : {}) });
-        // A site that blocks automated reads has its own caveat; it is not a generic unreadable thread (#149).
-        if (reason === 'read-failed' && failure?.kind !== 'site_blocks_automation') allGaps.push({ kind: 'fetch-failed', message: directUnreadableMessage(url) });
+        // A refused Reddit read keeps its typed gap, so it still counts as a fetched page (#149).
+        if (reason === 'read-failed') allGaps.push(failure?.kind === 'site_blocks_automation'
+          ? { kind: 'fetch-failed', message, failure }
+          : { kind: 'fetch-failed', message: directUnreadableMessage(url) });
       };
       const complete = (result: Omit<ResearchOrchestratorResult, 'requiredSourceEvidence' | 'requiredSourceFailures'>): ResearchOrchestratorResult => {
         const hasRequiredFailure = requiredSourceFailures.length > 0;

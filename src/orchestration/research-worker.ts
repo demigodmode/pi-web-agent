@@ -254,7 +254,8 @@ export function createResearchWorker({
           }
 
           if (isTerminalFailure(failureOf(fetched))) {
-            completedGaps.push({ kind: 'fetch-failed', message: fetched.error?.message ?? `Fetch failed for ${candidate.url}` });
+            const siteBlocked = fetched.error?.failure?.kind === 'site_blocks_automation' ? fetched.error.failure : undefined;
+            completedGaps.push({ kind: 'fetch-failed', message: fetched.error?.message ?? `Fetch failed for ${candidate.url}`, ...(siteBlocked ? { failure: siteBlocked } : {}) });
             continue;
           }
           if (fetched.status === 'needs_headless') {

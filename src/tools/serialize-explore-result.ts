@@ -18,13 +18,15 @@ function errorLine(result: WebExploreResponse): string {
 }
 
 // Model-only: the terminal already shows the Reddit notices, so this line is not repeated there (#149).
+// One line whatever the mix: a refused read (required or discretionary) or skipped search hits.
 function redditBlockGuidance(result: WebExploreResponse): string | undefined {
-  const blockedPage = (result.requiredSourceFailures ?? []).some((failure) => failure.failure?.kind === 'site_blocks_automation');
+  const blockedPage = (result.requiredSourceFailures ?? []).some((failure) => failure.failure?.kind === 'site_blocks_automation')
+    || (result.metadata?.siteBlockedReads ?? 0) > 0;
   if (blockedPage) {
     return "Reddit blocks automated reads, so the page can't be read. Don't try to get around this: no old.reddit .json URLs, mirrors, archives, or shell fetches. Tell the user it can't be read and ask them to paste the thread text.";
   }
   if (result.skippedRedditResults) {
-    return "Reddit blocks automated reads, so those results were skipped. Don't try to get around this with mirrors, archives, or shell fetches. Use the other sources, and if the user needs the Reddit content, ask them to paste it.";
+    return "Reddit blocks automated reads, so those results were skipped. Don't try other ways to fetch the skipped results. Use any sources you actually read. If the answer needs the Reddit content, ask the user to paste it.";
   }
   return undefined;
 }
