@@ -22,6 +22,7 @@ The format is intentionally simple and release-oriented.
 - Update the locked development dependency minimatch to 11.0.10 for a low-severity cache advisory.
 - When a Reddit page can't be read, the model is told not to work around the block (no mirrors, JSON endpoints or shell fetches) and to ask you to paste the thread. `web_explore` no longer says a blocked Reddit link was an unreadable thread, and gives a Reddit-specific reason instead.
 - `/web-agent doctor` now finds Playwright's own Chromium, the one headless reads already use when nothing else is installed, instead of reporting the browser as missing.
+- A pasted docs link with no question now returns the opening sections of the page with code intact, instead of a few bare headings. Headings in `web_explore` excerpts stay with the text under them.
 
 ### Breaking
 - None.
