@@ -3,7 +3,7 @@ import { clipCodePoints, codePoints } from '../results/content-length.js';
 import { selectRelevantContent } from '../extract/section-selector.js';
 import { detectAgentDirectedParagraphs, finalUrlAgentFileNote } from '../safety/agent-directed.js';
 import { hasBotCheckContent } from '../extract/bot-check.js';
-import { splitFrontMatter } from '../extract/front-matter.js';
+import { isMarkdownName, splitFrontMatter } from '../extract/front-matter.js';
 import { RedirectError } from './guarded-fetch.js';
 import { findGuardError } from './network-guard.js';
 import { targetStatusFailure, targetStatusMayNeedHeadless, targetStatusMessage } from './target-status.js';
@@ -33,7 +33,6 @@ const PLAIN_TEXT_TYPES = new Set(['text/plain', 'text/markdown', 'text/x-markdow
 // Enough for a large llms-full.txt; anything past this is cut and reported as retrievalCut.
 const PLAIN_TEXT_MAX_BYTES = 2 * 1024 * 1024;
 const PLAIN_TEXT_MAX_CHARS = 4000;
-const MARKDOWN_FILE_NAMES = new Set(['llms.txt', 'llms-full.txt']);
 
 function mediaType(contentType: string): string {
   return (contentType.split(';')[0] ?? '').trim().toLowerCase();
@@ -55,8 +54,7 @@ function lastPathSegment(url: string): string | undefined {
 function plainFormat(contentType: string, url: string): 'markdown' | 'text' {
   const type = mediaType(contentType);
   if (type === 'text/markdown' || type === 'text/x-markdown') return 'markdown';
-  const name = lastPathSegment(url)?.toLowerCase() ?? '';
-  return /\.(?:md|markdown|mdx)$/.test(name) || MARKDOWN_FILE_NAMES.has(name) ? 'markdown' : 'text';
+  return isMarkdownName(lastPathSegment(url) ?? '') ? 'markdown' : 'text';
 }
 
 function plainTitle(text: string, url: string, format: 'markdown' | 'text'): string | undefined {

@@ -127,7 +127,9 @@ export function createFirecrawlFetcher({
       ? parsed.data.metadata.title
       : undefined;
 
-    if (!text.trim()) {
+    // Firecrawl's markdown can start with the source page's front matter; keep it out of the excerpt text.
+    const prose = markdown !== undefined ? splitFrontMatter(markdown, 'markdown').prose : text;
+    if (!prose.trim()) {
       return {
         status: 'needs_headless',
         url: resolvedUrl,
@@ -136,8 +138,6 @@ export function createFirecrawlFetcher({
       };
     }
 
-    // Firecrawl's markdown can start with the source page's front matter; keep it out of the excerpt text.
-    const prose = markdown !== undefined ? splitFrontMatter(markdown, 'markdown').prose : text;
     const selection = query
       ? selectRelevantContent({ source: prose, format: markdown !== undefined ? 'markdown' : 'html', query })
       : undefined;

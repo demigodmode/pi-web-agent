@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitFrontMatter } from '../../src/extract/front-matter.js';
+import { isMarkdownName, splitFrontMatter } from '../../src/extract/front-matter.js';
 
 describe('splitFrontMatter', () => {
   it('reads a title field and drops the block', () => {
@@ -53,5 +53,41 @@ describe('splitFrontMatter', () => {
   it('handles CRLF line endings', () => {
     expect(splitFrontMatter('---\r\ntitle: Coverage\r\n---\r\n\r\nBody\r\n'))
       .toEqual({ declaredTitle: 'Coverage', prose: 'Body\r\n' });
+  });
+
+  it('keeps a block whose keys are all unknown, even when the lines look like YAML', () => {
+    const note = '---\nNote: this page is archived.\n---\n';
+    expect(splitFrontMatter(note)).toEqual({ prose: note });
+    const single = '---\nfoo: bar\n---\nBody\n';
+    expect(splitFrontMatter(single)).toEqual({ prose: single });
+  });
+
+  it('strips a leading byte order mark before matching', () => {
+    expect(splitFrontMatter('﻿---\ntitle: Coverage\n---\nBody\n'))
+      .toEqual({ declaredTitle: 'Coverage', prose: 'Body\n' });
+  });
+
+  it('skips full-line YAML comments inside the block', () => {
+    expect(splitFrontMatter('---\n# generated\ntitle: Coverage\n---\n# Heading\n'))
+      .toEqual({ declaredTitle: 'Coverage', prose: '# Heading\n' });
+  });
+
+  it('strips inline comments and quotes from a title value', () => {
+    expect(splitFrontMatter('---\ntitle: Coverage # short name\n---\nBody\n').declaredTitle).toBe('Coverage');
+    expect(splitFrontMatter('---\ntitle: "Coverage: guide" # note\n---\nBody\n').declaredTitle).toBe('Coverage: guide');
+  });
+
+  it('matches the title key regardless of case', () => {
+    expect(splitFrontMatter('---\nTitle: Coverage\n---\nBody\n').declaredTitle).toBe('Coverage');
+  });
+});
+
+describe('isMarkdownName', () => {
+  it.each(['guide.md', 'docs/Guide.MDX', 'page.markdown', 'llms.txt', 'docs/llms-full.txt', 'README.md'])('recognises %s', (name) => {
+    expect(isMarkdownName(name)).toBe(true);
+  });
+
+  it.each(['README', 'README.txt', 'notes.txt', 'src/index.ts'])('does not recognise %s', (name) => {
+    expect(isMarkdownName(name)).toBe(false);
   });
 });

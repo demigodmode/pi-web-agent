@@ -2,6 +2,34 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFirecrawlFetcher } from '../../src/fetch/firecrawl-fetch.js';
 
 describe('firecrawl fetch backend', () => {
+  it('keeps a front-matter-looking block whose only key is not a known field', async () => {
+    const markdown = '---\nNote: this page is archived.\n---\n\nStill here.\n';
+    const result = await createFirecrawlFetcher({
+      baseUrl: 'http://localhost:3002',
+      fetchImpl: vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, data: { markdown, metadata: {} } })))
+    })('https://example.com/archived');
+
+    expect(result.content?.text).toBe(markdown);
+  });
+
+  it('treats a metadata-only Markdown page as weak extraction', async () => {
+    const result = await createFirecrawlFetcher({
+      baseUrl: 'http://localhost:3002',
+      fetchImpl: vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, data: { markdown: '---\ntitle: Coverage\n---\n', metadata: {} } })))
+    })('https://example.com/meta');
+
+    expect(result).toMatchObject({ status: 'needs_headless', error: { code: 'WEAK_EXTRACTION' } });
+  });
+
+  it('strips front matter that starts with a byte order mark', async () => {
+    const result = await createFirecrawlFetcher({
+      baseUrl: 'http://localhost:3002',
+      fetchImpl: vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, data: { markdown: '﻿---\nurl: /x\ntitle: Coverage\n---\n\nUseful text.\n', metadata: {} } })))
+    })('https://example.com/x');
+
+    expect(result.content?.text).toBe('Useful text.\n');
+  });
+
   it('keeps Markdown front matter out of the selected text', async () => {
     const markdown = '---\nurl: /guide/coverage.md\ntitle: Coverage | Guide\n---\n\n## Coverage\n\nUseful coverage notes.\n';
     const result = await createFirecrawlFetcher({

@@ -1,4 +1,5 @@
 import { abortError, throwIfAborted } from '../abort.js';
+import { isMarkdownName, splitFrontMatter } from '../extract/front-matter.js';
 import { READER_TEXT_CAP } from '../readers/limits.js';
 import { agentFileNote, detectAgentDirectedParagraphs } from '../safety/agent-directed.js';
 import { matchFlaggedParagraphs } from '../safety/passage-matching.js';
@@ -189,7 +190,8 @@ function searchResponse(meta: RepoMeta, search: RepoSearchResult, overview: Repo
   if (search.files.length < 2 && overview) {
     if (overview.readme && overview.readmePath) {
       if (overview.readme.length > README_EXCERPT_CHARS) selectionOmitted = true;
-      const readme = safeSlice(overview.readme, README_EXCERPT_CHARS);
+      const readmeText = splitFrontMatter(overview.readme, isMarkdownName(overview.readmePath) ? 'markdown' : 'text').prose;
+      const readme = safeSlice(readmeText, README_EXCERPT_CHARS);
       const prefix = `${overview.readmePath}:\n`;
       const included = appendPlain(`${prefix}${readme}`);
       const actual = included?.slice(prefix.length);

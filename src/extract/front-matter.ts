@@ -1,22 +1,50 @@
 export type FrontMatter = { declaredTitle?: string; prose: string };
 
 const BLOCK = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
-const KEY_LINE = /^[A-Za-z_][\w.-]*[ \t]*:(?:[ \t]|$)/;
+const KEY_LINE = /^([A-Za-z_][\w.-]*)[ \t]*:(?:[ \t]|$)/;
 const CONTINUATION_LINE = /^(?:[ \t]+\S|[ \t]*-(?:[ \t]|$))/;
+const COMMENT_LINE = /^[ \t]*#/;
+const MARKDOWN_FILE_NAMES = new Set(['llms.txt', 'llms-full.txt']);
 
-// The block only counts as front matter when it opens the Markdown and every line looks like YAML,
-// so a `---` rule that is followed by prose and another rule is left alone.
-function yamlLines(block: string): string[] | undefined {
+// Keys that show up in static-site and docs front matter. A block needs at least one of these,
+// so a `Note: ...` line that merely looks like YAML stays in the text.
+const KNOWN_KEYS = new Set([
+  'title', 'url', 'description', 'layout', 'date', 'lastupdated', 'tags', 'categories', 'sidebar', 'outline',
+  'slug', 'id', 'author', 'authors', 'lang', 'head', 'permalink', 'draft', 'weight', 'hero', 'features',
+  'pageclass', 'editlink', 'prev', 'next', 'aside', 'nav', 'sidebar_position', 'sidebar_label', 'keywords',
+  'summary', 'image'
+]);
+
+export function isMarkdownName(name: string): boolean {
+  const base = (name.split('/').pop() ?? '').toLowerCase();
+  return /\.(?:md|markdown|mdx)$/.test(base) || MARKDOWN_FILE_NAMES.has(base);
+}
+
+function keyOf(line: string): string | undefined {
+  return line.match(KEY_LINE)?.[1]?.toLowerCase();
+}
+
+function blockLines(block: string): string[] | undefined {
   const lines = block.split(/\r?\n/);
   const content = lines.filter((line) => line.trim() !== '');
-  if (!content.length || !KEY_LINE.test(content[0]!)) return undefined;
-  return content.every((line) => KEY_LINE.test(line) || CONTINUATION_LINE.test(line)) ? lines : undefined;
+  const first = content.find((line) => !COMMENT_LINE.test(line));
+  if (first === undefined || !KEY_LINE.test(first)) return undefined;
+  const yamlLike = content.every((line) => KEY_LINE.test(line) || CONTINUATION_LINE.test(line) || COMMENT_LINE.test(line));
+  const knownKey = content.some((line) => KNOWN_KEYS.has(keyOf(line) ?? ''));
+  return yamlLike && knownKey ? lines : undefined;
+}
+
+// Quoted values keep everything inside the quotes; plain values lose a trailing ` # comment`.
+function scalar(value: string): string {
+  const quoted = value.match(/^(["'])(.*?)\1(?:[ \t]+#.*)?$/);
+  if (quoted) return quoted[2]!.trim();
+  return value.replace(/[ \t]+#.*$/, '').trim();
 }
 
 function declaredTitleOf(lines: string[]): string | undefined {
-  const index = lines.findIndex((line) => /^title[ \t]*:/.test(line));
+  const index = lines.findIndex((line) => keyOf(line) === 'title');
   if (index < 0) return undefined;
-  const value = lines[index]!.replace(/^title[ \t]*:[ \t]*/, '').trim();
+  const value = lines[index]!.replace(KEY_LINE, '').trim();
   if (/^[>|][-+]?$/.test(value)) {
     // Folded or literal block scalar: join the indented lines that follow.
     const parts: string[] = [];
@@ -27,18 +55,19 @@ function declaredTitleOf(lines: string[]): string | undefined {
     }
     return parts.join(' ').trim() || undefined;
   }
-  return value.replace(/^(["'])(.*)\1$/, '$2').trim() || undefined;
+  return scalar(value) || undefined;
 }
 
 export function splitFrontMatter(text: string, format: 'markdown' | 'text' = 'markdown'): FrontMatter {
   if (format !== 'markdown') return { prose: text };
-  const match = text.match(BLOCK);
+  const bare = text.replace(/^﻿/, '');
+  const match = bare.match(BLOCK);
   if (!match) return { prose: text };
-  const lines = yamlLines(match[1] ?? '');
+  const lines = blockLines(match[1] ?? '');
   if (!lines) return { prose: text };
   const declaredTitle = declaredTitleOf(lines);
   return {
     ...(declaredTitle ? { declaredTitle } : {}),
-    prose: text.slice(match[0].length).replace(/^(?:\r?\n)+/, '')
+    prose: bare.slice(match[0].length).replace(/^(?:\r?\n)+/, '')
   };
 }

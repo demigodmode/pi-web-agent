@@ -533,6 +533,22 @@ describe('http fetch plain-text reads', () => {
     expect(result.content?.title).toBe('Coverage Guide');
   });
 
+  it('keeps a front-matter-looking block whose only key is not a known field', async () => {
+    const markdown = '---\nNote: this page is archived.\n---\n';
+    const response = textResponse(markdown, 'text/markdown', 'https://example.test/archived.md');
+    const result = await createHttpFetcher({ fetchImpl: vi.fn().mockResolvedValue(response) })('https://example.test/archived.md');
+
+    expect(result.status).toBe('ok');
+    expect(result.content?.text).toBe(markdown);
+  });
+
+  it('reports a metadata-only Markdown file as an empty body', async () => {
+    const response = textResponse('---\ntitle: Coverage\n---\n', 'text/markdown', 'https://example.test/meta.md');
+    const result = await createHttpFetcher({ fetchImpl: vi.fn().mockResolvedValue(response) })('https://example.test/meta.md');
+
+    expect(result).toMatchObject({ status: 'unsupported', error: { code: 'EMPTY_BODY' } });
+  });
+
   it('uses the first heading of any level when front matter has no title', async () => {
     const markdown = '---\nurl: /guide/coverage.md\n---\n## Coverage\n\nBody.\n';
     const response = textResponse(markdown, 'text/markdown', 'https://example.test/guide/coverage.md');
