@@ -61,6 +61,7 @@ describe('serializeExploreResult', () => {
       error: { code: 'DIRECT_SOURCE_READ_FAILED', message: 'Direct URL could not be read reliably.' }
     } as WebExploreResponse);
     expect(pastedAndSkipped.split("Don't try to get around the Reddit block").length).toBe(2);
+    expect(pastedAndSkipped).toContain('site:reddit.com');
     expect(pastedAndSkipped).toContain('ask them to paste the thread text');
     expect(pastedAndSkipped).not.toContain("Don't try other ways to fetch the skipped results");
     expect(pastedAndSkipped.split('Reddit blocks automated reads').length).toBe(3); // required notice + skipped notice, no extra model line
