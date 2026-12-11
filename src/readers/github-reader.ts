@@ -111,12 +111,35 @@ class GithubHttpError extends Error {
   constructor(readonly status: number, readonly retryAfterMs?: number, readonly rateLimited = false) { super(`GitHub returned ${status}`); }
 }
 
-// Issues migrated from bugs.python.org open with the BPO table, an optional <sup> note, then a collapsed
-// details block. Only that whole structure at the top is removed. If any part is missing, the body is kept.
-const BPO_MIGRATION_HEADER = /^\s*BPO \|[^\r\n]*\r?\n\s*---\s*\|[^\r\n]*\r?\n(?:[A-Za-z][^\r\n|]*\|[^\r\n]*\r?\n)*\s*?(?:<sup>\*Note: these values[^\r\n]*<\/sup>\r?\n+)?\s*<details><summary>(?:Show more details|Note: these values[^<\r\n]*)<\/summary>\s*<p>[\s\S]*?<\/p>\s*<\/details>[ \t]*(?:\r?\n|$)/i;
+// Issues migrated from bugs.python.org open with a BPO table, an optional <sup> note, then a collapsed details
+// block. A forward line walk removes exactly those lines. Anything unexpected returns the body unchanged.
+const MIGRATION_SUMMARY = /^<details><summary>(?:Show more details|Note: these values[^<]*)<\/summary>/i;
+const MIGRATION_NOTE = /^<sup>.*<\/sup>$/i;
+const TABLE_ROW = /^[A-Za-z][^|]*\|/;
 
 function stripMigrationHeader(body: string): string {
-  return body.replace(BPO_MIGRATION_HEADER, '');
+  const lines = body.split('\n');
+  let i = 0;
+  while (i < lines.length && !lines[i]!.trim()) i++;
+  if (!/^BPO \|/.test(lines[i]?.trim() ?? '')) return body;
+  i++;
+  if (!/^---\s*\|/.test(lines[i]?.trim() ?? '')) return body;
+  i++;
+  while (i < lines.length && (!lines[i]!.trim() || TABLE_ROW.test(lines[i]!.trim()))) i++;
+  if (i < lines.length && MIGRATION_NOTE.test(lines[i]!.trim())) {
+    i++;
+    while (i < lines.length && !lines[i]!.trim()) i++;
+  }
+  if (i >= lines.length || !MIGRATION_SUMMARY.test(lines[i]!.trim())) return body;
+  const opener = i;
+  let closer = -1;
+  for (let j = opener; j < lines.length; j++) {
+    if (lines[j]!.includes('</details>')) { closer = j; break; }
+  }
+  if (closer < 0) return body;
+  const after = lines[closer]!.slice(lines[closer]!.indexOf('</details>') + '</details>'.length).trim();
+  const kept = after ? [after, ...lines.slice(closer + 1)] : lines.slice(closer + 1);
+  return kept.join('\n');
 }
 
 function allowedAuthTarget(target: string): boolean {

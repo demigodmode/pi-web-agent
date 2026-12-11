@@ -515,4 +515,42 @@ describe('github reader cancellation', () => {
     expect(res.content?.text).not.toContain('BPO |');
     expect(res.content?.text).not.toContain('</details>');
   });
+
+  it('keeps text on the migration closing line and a later traceback block', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const closing = '</p></details>';
+    expect(fixture.body).toContain(closing);
+    const diagnosis = 'Real diagnosis: parse_args drops the second group.';
+    const traceback = '<details><summary>Traceback</summary><p>\n\nTraceback (most recent call last)\n\n</p></details>';
+    const body = fixture.body.replace(closing, `${closing} ${diagnosis}`) + `\n${traceback}\n`;
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).toContain(diagnosis);
+    expect(res.content?.text).toContain('Traceback (most recent call last)');
+    expect(res.content?.text).not.toContain('BPO |');
+  });
+
+  it('returns a BPO-style body unchanged when no details block follows, and does it quickly', async () => {
+    const body = `BPO | [1](https://bugs.python.org/issue1)\n--- | :---\n${' \n'.repeat(50_000)}Diagnosis without a details block.\n`;
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Whitespace', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const started = performance.now();
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/6');
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(res.content?.text).toBe(body.slice(0, READER_TEXT_CAP));
+  });
+
+  it('handles a 100k-whitespace issue body quickly', async () => {
+    const body = ' '.repeat(100_000) + 'x';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Spaces', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const started = performance.now();
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/7');
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(res.content?.text).toBe(body.slice(0, READER_TEXT_CAP));
+  });
 });
