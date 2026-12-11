@@ -151,7 +151,14 @@ function attachLeadIns(paragraphs: string[]): string[] {
 
 // Only when no query term matches: order is all that's left, so consecutive paragraphs are
 // packed in document order up to MAX_PASSAGE_CHARS. A paragraph is never split across packs.
+// Boilerplate paragraphs are dropped before packing so they never share a pack with real text.
+// Fences are kept, as the scored path does. If that leaves nothing, the unfiltered paragraphs stay.
 function packInOrder(paragraphs: string[]): string[] {
+  const kept = paragraphs.filter((paragraph) => hasFence(paragraph) || !isBoilerplate(paragraph));
+  return packParagraphs(kept.length ? kept : paragraphs);
+}
+
+function packParagraphs(paragraphs: string[]): string[] {
   const packs: string[] = [];
   let current: string | undefined;
   for (const paragraph of paragraphs) {

@@ -149,4 +149,13 @@ describe('selectEvidencePassages', () => {
     const ranked = rankEvidencePassages(`## Config\n\n${code}`, 'config');
     expect(ranked[0]).toMatchObject({ text: `## Config\n${code}`, codeBlock: true });
   });
+
+  it('never packs a boilerplate paragraph with real text when nothing matches', () => {
+    const banner = 'We use cookies. Accept all cookies or manage preferences. Subscribe to our newsletter for privacy updates.';
+    const text = ['Real opening paragraph about setup.', banner, 'Real second paragraph about options.'].join('\n\n');
+    const result = selectEvidencePassages(text, 'unrelated term');
+    expect(result.excerpts.join('\n')).toContain('Real opening paragraph about setup.');
+    expect(result.excerpts.join('\n')).toContain('Real second paragraph about options.');
+    expect(result.excerpts.some((excerpt) => excerpt.includes('cookies'))).toBe(false);
+  });
 });
