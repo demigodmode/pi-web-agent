@@ -212,6 +212,8 @@ export type WebExploreResponse = {
   /** A discretionary headless read hit a configured browser path that does not exist. */
   browserUnavailable?: { message: string };
   searchFailures?: SearchFailure[];
+  /** Reddit search hits web_explore left unread, because Reddit blocks automated reads (#149). */
+  skippedRedditResults?: number;
   requiredSourceFailures?: Array<{
     url: string;
     code: string;

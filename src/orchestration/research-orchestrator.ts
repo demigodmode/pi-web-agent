@@ -233,6 +233,7 @@ type ResearchOrchestratorResult = {
   searchUnavailable?: SearchUnavailable[];
   browserUnavailable?: { message: string };
   searchFailures?: SearchFailure[];
+  skippedRedditResults?: number;
 };
 
 function decisionForAnswer({
@@ -334,6 +335,8 @@ export function createResearchOrchestrator({
       const requiredSourceFailures: RequiredSourceFailure[] = [];
       // Search backends that failed for a reason the user can fix, deduplicated across passes.
       const searchUnavailable: SearchUnavailable[] = [];
+      // Reddit hits left out of fetching across every pass, one per URL (#149).
+      const skippedRedditUrls = new Set<string>();
       // The first configured-browser error from a discretionary headless read; one notice per run.
       let browserUnavailable: string | undefined;
       // Provider error texts from failed searches. They are shown only when every search failed.
@@ -374,6 +377,7 @@ export function createResearchOrchestrator({
           requiredSourceEvidence: [...requiredSourceEvidence],
           requiredSourceFailures: [...requiredSourceFailures],
           ...(searchUnavailable.length ? { searchUnavailable: [...searchUnavailable] } : {}),
+          ...(skippedRedditUrls.size ? { skippedRedditResults: skippedRedditUrls.size } : {}),
           ...(browserUnavailable ? { browserUnavailable: { message: browserUnavailable } } : {}),
           ...(searchPassCount > 0 && failedSearchPassCount === searchPassCount && searchFailures.length ? { searchFailures: [...searchFailures] } : {}),
           metadata: {
@@ -716,6 +720,7 @@ export function createResearchOrchestrator({
           allLowValueOutcomes.push(...pass.lowValueOutcomes);
           if (pass.suggestedHeadlessUrl) suggestedHeadlessUrls.push(pass.suggestedHeadlessUrl);
           if (pass.searchUnavailable) recordSearchUnavailable(pass.searchUnavailable);
+          for (const url of pass.skippedRedditUrls ?? []) skippedRedditUrls.add(url);
           // Every provider in the chain needs a fix first, so the remaining planned queries would fail the same way.
           if (pass.searchUnavailableOnly) {
             const ranked = rankEvidence(allEvidence.filter((item) => item.sourceKind !== 'package-page'));

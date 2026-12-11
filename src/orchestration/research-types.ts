@@ -71,6 +71,8 @@ export type ResearchWorkerResult = {
   searchFailed?: boolean;
   /** The provider error texts behind a failed search on this pass. */
   searchFailures?: SearchFailure[];
+  /** Reddit hits this pass left out of fetching (#149). */
+  skippedRedditUrls?: string[];
 };
 
 export type ResearchRunMetadata = {

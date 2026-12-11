@@ -342,6 +342,66 @@ describe('research workflow composition', () => {
       }
     });
 
+    it('reports a pasted Reddit link that Firecrawl answers with a bot check as one required failure, with no browser', async () => {
+      const headlessFetch = vi.fn();
+      const backends = createBackendSet({
+        ...DEFAULT_BACKEND_CONFIG,
+        search: { provider: 'duckduckgo' },
+        fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' }
+      }, {
+        networkGuard: createNetworkGuard({}, { lookup: async () => [{ address: '93.184.216.34', family: 4 }] }),
+        createModelFetch: () => vi.fn() as never,
+        createFirecrawlFetch: () => vi.fn(async (url: string) => ({
+          status: 'ok' as const, url,
+          content: { text: 'Checking your browser before accessing reddit.com.', botCheck: true },
+          metadata: { method: 'firecrawl' as const, cacheHit: false }
+        })) as never,
+        createHeadlessFetch: () => headlessFetch as never,
+        createGuardProxy: vi.fn(async () => { throw new Error('tests must not start a real guard proxy'); }),
+        policy: { sleep: async () => undefined, random: () => 0 }
+      });
+      const workflow = createResearchWorkflow({
+        search: async () => ({ status: 'ok', results: [], metadata: { backend: 'duckduckgo', cacheHit: false } }),
+        fetchPage: backends.fetchPage,
+        headlessFetch: backends.headlessFetch
+      });
+      try {
+        const response = await createWebExploreTool({ explore: workflow.run })({ query: `Summarize ${redditUrl}` });
+
+        expect(response.requiredSourceFailures).toHaveLength(1);
+        expect(response.requiredSourceFailures?.[0]).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage });
+        expect(headlessFetch).not.toHaveBeenCalled();
+      } finally {
+        await workflow.close();
+        await backends.close();
+      }
+    });
+
+    it('says once that Reddit hits were skipped, even when Reddit was the only hit', async () => {
+      const fetchPage = vi.fn();
+      const workflow = createResearchWorkflow({
+        search: async () => ({
+          status: 'ok',
+          results: [
+            { title: 'Thread one', url: redditUrl, snippet: 'People recommend dash.' },
+            { title: 'Thread two', url: 'https://old.reddit.com/r/selfhosted', snippet: 'More opinions.' }
+          ],
+          metadata: { backend: 'duckduckgo', cacheHit: false }
+        }),
+        fetchPage,
+        headlessFetch: vi.fn()
+      });
+      try {
+        const response = await createWebExploreTool({ explore: workflow.run })({ query: 'best self-hosted dashboard' });
+        const text = serializeExploreResult(response);
+
+        expect(fetchPage).not.toHaveBeenCalled();
+        expect(text.split('Skipped 2 Reddit results: Reddit blocks automated reads.')).toHaveLength(2);
+      } finally {
+        await workflow.close();
+      }
+    });
+
     it('never fetches or browses a Reddit search result', async () => {
       const fetchPage = vi.fn();
       const headlessFetch = vi.fn();

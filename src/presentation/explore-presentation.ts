@@ -56,9 +56,16 @@ export function browserUnavailableNotices(result: Pick<WebExploreResponse, 'brow
   return [clean(`${endWithPeriod(message)} Pages that needed a browser were not read. Point the path at an installed Chromium or remove it, then run /web-agent doctor to check.`)];
 }
 
-/** The notice lines a result shows: a missing browser, unavailable providers, then failures when nothing usable came back. */
-export function searchNoticeLines(result: Pick<WebExploreResponse, 'browserUnavailable' | 'requiredSourceFailures' | 'searchUnavailable' | 'searchFailures' | 'findings' | 'sources'>, clean: (text: string) => string = (text) => text): string[] {
-  return [...browserUnavailableNotices(result, clean), ...searchUnavailableNotices(result, clean), ...searchFailureNotices(result, clean)];
+/** Reddit hits left unread (#149). One line, so the model and the terminal both say it once. */
+export function redditSkippedNotices(result: Pick<WebExploreResponse, 'skippedRedditResults'>, clean: (text: string) => string = (text) => text): string[] {
+  const count = result.skippedRedditResults;
+  if (!count) return [];
+  return [clean(`Skipped ${count} Reddit ${count === 1 ? 'result' : 'results'}: Reddit blocks automated reads.`)];
+}
+
+/** The notice lines a result shows: a missing browser, unavailable providers, failures when nothing usable came back, then skipped Reddit hits. */
+export function searchNoticeLines(result: Pick<WebExploreResponse, 'browserUnavailable' | 'requiredSourceFailures' | 'searchUnavailable' | 'searchFailures' | 'findings' | 'sources' | 'skippedRedditResults'>, clean: (text: string) => string = (text) => text): string[] {
+  return [...browserUnavailableNotices(result, clean), ...searchUnavailableNotices(result, clean), ...searchFailureNotices(result, clean), ...redditSkippedNotices(result, clean)];
 }
 
 function joinSourceIds(ids: readonly string[]): string {

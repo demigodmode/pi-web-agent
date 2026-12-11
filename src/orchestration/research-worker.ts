@@ -2,6 +2,7 @@ import { throwIfAborted } from '../abort.js';
 import { failureOf, isTerminalFailure } from '../backends/failure.js';
 import type { Attempt, ResearchFetchInput, SearchInput, WebFetchResponse, WebSearchResponse } from '../types.js';
 import { selectCandidates } from './candidate-selector.js';
+import { isRedditUrl } from '../fetch/reddit.js';
 import { providerFailures, userFixableSearchFailures } from '../backends/fallback-policy.js';
 import { classifySourceProfile } from './source-profile.js';
 import { selectRelevantExcerpt } from '../extract/section-selector.js';
@@ -216,6 +217,7 @@ export function createResearchWorker({
         seenUrls: budget?.visitedUrls ?? new Set(evidence.map((item) => item.url)),
         maxCandidates: maxFetches
       });
+      const skippedRedditUrls = [...new Set(searchResult.results.map((result) => result.url).filter(isRedditUrl))];
 
       const outcomes: Array<WebFetchResponse | Error | undefined> = new Array(candidates.length);
       const parsedEvidenceByCandidate = new Map<number, ResearchEvidence | null>();
@@ -270,7 +272,8 @@ export function createResearchWorker({
           fanoutSkipped,
           searchCoveragePartial,
           searchAttempts,
-          fetchAttempts
+          fetchAttempts,
+          skippedRedditUrls
         };
       };
       const started = new Set<number>();
