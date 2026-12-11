@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import { createGithubReader } from '../../src/readers/github-reader.js';
 import { READER_TEXT_CAP } from '../../src/readers/limits.js';
@@ -444,5 +445,139 @@ describe('github reader cancellation', () => {
     expect(signal.aborted).toBe(false);
     controller.abort();
     expect(signal.aborted).toBe(true);
+  });
+
+  it('drops the bugs.python.org migration header from a migrated issue and keeps the real text', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'argparse add_mutually_exclusive_group should accept existing arguments to register conflicts', body: fixture.body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify(fixture.comments.map((body) => ({ body }))), 'application/json'));
+    const url = 'https://github.com/python/cpython/issues/55193';
+    const res = await createGithubReader({ fetchImpl }).read(url);
+    expect(res.status).toBe('ok');
+    expect(res.content?.text).toContain('argparse supports registering conflicting arguments');
+    const evidence = readerEvidence(res, 'argparse mutually exclusive groups conflicts', url);
+    const surfaced = JSON.stringify([evidence.summary, evidence.supports, evidence.resultCandidates]);
+    expect(surfaced).toContain('argparse supports registering conflicting arguments');
+    for (const text of [res.content!.text, surfaced]) {
+      expect(text).not.toContain('BPO |');
+      expect(text).not.toContain('Files |');
+      expect(text).not.toContain('</details>');
+    }
+  });
+
+  it('leaves a normal markdown table in an issue body unchanged', async () => {
+    const body = '| Option | Meaning |\n| --- | --- |\n| `-a` | first group |\n\nSee the table above.';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Table', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/3');
+    expect(res.content?.text).toBe(body);
+  });
+
+  it('only strips a BPO-style table at the top of an issue body', async () => {
+    const body = 'Migrated notes below.\n\nBPO | [1](https://bugs.python.org/issue1)\n--- | :---\nNosy | someone\n\n<details><summary>Show more details</summary><p>\n\nmore\n\n</p></details>';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Not migrated', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/4');
+    expect(res.content?.text).toBe(body);
+  });
+
+  it('keeps a BPO-style table body whose migration block is not the whole structure', async () => {
+    const body = 'BPO | [1](https://bugs.python.org/issue1)\n--- | :---\nNosy | a\n\nReal diagnosis: parse_args drops the second group.\n\n<details><summary>Traceback</summary><p>\n\nTraceback (most recent call last)\n\n</p></details>\n';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Partial', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/5');
+    expect(res.content?.text).toBe(body);
+  });
+
+  it('keeps the issue body text that follows a stripped migration block', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const own = 'Real text after the migration block: the parser drops the second group.';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body: `${fixture.body}\n${own}\n` }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).toContain(own);
+    expect(res.content?.text).not.toContain('BPO |');
+    expect(res.content?.text).not.toContain('</details>');
+  });
+
+  it('strips a CRLF migrated header the same way', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const crlf = fixture.body.replace(/\n/g, '\r\n');
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body: crlf }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).not.toContain('BPO |');
+    expect(res.content?.text).not.toContain('</details>');
+  });
+
+  it('keeps text on the migration closing line and a later traceback block', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const closing = '</p></details>';
+    expect(fixture.body).toContain(closing);
+    const diagnosis = 'Real diagnosis: parse_args drops the second group.';
+    const traceback = '<details><summary>Traceback</summary><p>\n\nTraceback (most recent call last)\n\n</p></details>';
+    const body = fixture.body.replace(closing, `${closing} ${diagnosis}`) + `\n${traceback}\n`;
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).toContain(diagnosis);
+    expect(res.content?.text).toContain('Traceback (most recent call last)');
+    expect(res.content?.text).not.toContain('BPO |');
+  });
+
+  it.each([
+    ['an ordinary "Show more details" block', (body: string) => body.replace(/<sup>[^\n]*<\/sup>/, '')],
+    ['an uppercase closing tag', (body: string) => body.replace('</p></details>', '</P></DETAILS>')],
+    ['a <sup> line that is not the migration note', (body: string) => body.replace(/<sup>[^\n]*<\/sup>/, '<sup>Diagnosis: the group is dropped</sup>')]
+  ])('keeps the whole body for a BPO-style table followed by %s', async (_label, change) => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const diagnosis = 'Real diagnosis: parse_args drops the second group.';
+    const changed = change(fixture.body);
+    const body = changed.includes('</P></DETAILS>') ? `${changed}\n${diagnosis}\n` : changed.replace('GitHub fields:', `${diagnosis}\n\nGitHub fields:`);
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).toContain(diagnosis);
+  });
+
+  it('keeps the text after the migration block verbatim, indentation included', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const body = fixture.body.replace('</p></details>', '</p></details>    parser.parse_args()  ');
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).toContain('    parser.parse_args()  ');
+    expect(res.content?.text).not.toContain('BPO |');
+  });
+
+  it('returns a BPO-style body unchanged when no details block follows, and does it quickly', async () => {
+    const body = `BPO | [1](https://bugs.python.org/issue1)\n--- | :---\n${' \n'.repeat(50_000)}Diagnosis without a details block.\n`;
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Whitespace', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const started = performance.now();
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/6');
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(res.content?.text).toBe(body.slice(0, READER_TEXT_CAP));
+  });
+
+  it('handles a 100k-whitespace issue body quickly', async () => {
+    const body = ' '.repeat(100_000) + 'x';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Spaces', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const started = performance.now();
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/7');
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(res.content?.text).toBe(body.slice(0, READER_TEXT_CAP));
   });
 });

@@ -13,14 +13,14 @@ The format is intentionally simple and release-oriented.
 - None.
 
 ### Fixed
-- `web_explore` identifies the source of findings that quote links and skips issue metadata when choosing evidence.
+- `web_explore` identifies the source of findings that quote links and skips issue metadata when choosing evidence. Migrated bugs.python.org headers are dropped from GitHub issue bodies, and a paragraph that is only HTML tags is never quoted.
 - `web_explore` now shows up in the tool list of pi's default system prompt (#153).
 - A configured browser path that doesn't exist is now reported when a search result needs the browser, not only for pasted links (#123).
 - Queries in Japanese, Chinese and other scripts written without spaces now find relevant sections and answer passages (#141).
 - Markdown front matter no longer shows up as a page's title or as a finding in `web_explore` (#144).
 - Reddit pages fail right away with "Reddit blocks automated reads, so this page can't be read." instead of launching a browser to get a 403. On plain HTTP fetch, Reddit is never requested. If Firecrawl is your configured fetch backend, it gets one try and the page comes back if it works. `web_explore` doesn't open Reddit search results either, it just says how many it skipped (#149).
 - Update the locked development dependency minimatch to 11.0.10 for a low-severity cache advisory.
-- When a Reddit page can't be read, the model is told not to work around the block (no mirrors, JSON endpoints or shell fetches) and to ask you to paste the thread. `web_explore` no longer says a blocked Reddit link was an unreadable thread, and gives a Reddit-specific reason instead.
+- When a pasted Reddit page can't be read, the model is told not to work around the block (no mirrors, JSON endpoints or shell fetches) and to ask you to paste the thread. If a search result led to Reddit or Reddit results were skipped, the model is told not to try other ways to fetch them and to use the sources it did read. `web_explore` no longer says a blocked Reddit link was an unreadable thread, and gives a Reddit-specific reason instead.
 - `/web-agent doctor` now finds Playwright's own Chromium, the one headless reads already use when nothing else is installed, instead of reporting the browser as missing.
 - A pasted docs link with no question now returns the opening sections of the page with code intact, instead of a few bare headings. Headings in `web_explore` excerpts stay with the text under them.
 
