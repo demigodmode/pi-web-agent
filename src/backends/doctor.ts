@@ -141,6 +141,7 @@ export function browserDoctorLines(browser: BrowserResolutionResult): string[] {
 
   if (browser.source === 'config') return [`browser: configured ${browser.executablePath} (config)`];
   if (browser.source === 'env') return [`browser: configured ${browser.executablePath} (${BROWSER_PATH_ENV})`];
+  if (browser.source === 'managed') return [`browser: Playwright's managed Chromium (headless shell) ${browser.executablePath} (used when no other browser is found)`];
 
   const sandbox = browser.sandboxed
     ? `, sandboxed; may not start under Playwright, set ${BROWSER_PATH_CONFIG_KEY} if headless fails`

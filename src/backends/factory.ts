@@ -2,6 +2,8 @@ import { createFirecrawlFetcher } from '../fetch/firecrawl-fetch.js';
 import { createHttpFetcher } from '../fetch/http-fetch.js';
 import { createProxyFetch, resolveProxyCredentials } from '../fetch/proxy-fetch.js';
 import { headlessFetch } from '../fetch/headless-fetch.js';
+import { isRedditUrl, redditBlockedError } from '../fetch/reddit.js';
+import { isBotCheckContent } from '../extract/bot-check.js';
 import type { BrowserResolutionResult } from '../fetch/browser-resolution.js';
 import { createGuardedFetch } from '../fetch/guarded-fetch.js';
 import { startGuardProxy, type GuardProxy, type GuardProxyOptions } from '../fetch/guard-proxy.js';
@@ -130,6 +132,20 @@ function invalidFirecrawlFetch() {
 
     return { ...result, presentation: buildFetchPresentation(result) };
   };
+}
+
+/**
+ * Reddit pages (#149) fail here with the same error on every backend. Nothing is requested
+ * and nothing escalates to headless, so the agent doesn't launch a browser for a 403.
+ */
+function redditBlocked(url: string, method: 'http' | 'firecrawl'): WebFetchResponse {
+  const result: WebFetchResponse = {
+    status: 'error',
+    url,
+    metadata: { method, cacheHit: false },
+    error: redditBlockedError()
+  };
+  return { ...result, presentation: buildFetchPresentation(result) };
 }
 
 /**
@@ -275,7 +291,8 @@ export function createBackendSet(
   const modelFetch: typeof fetch | GuardProxyFetch = deps.createModelFetch
     ? deps.createModelFetch(networkGuard)
     : createGuardProxyFetch(getGuardProxy);
-  const targetFetch = createGuardedFetch(modelFetch, networkGuard);
+  // Every model-chosen request (pages, readers) refuses a hop into Reddit before it is sent (#149).
+  const targetFetch = createGuardedFetch(modelFetch, networkGuard, { refuse: (url) => (isRedditUrl(url) ? redditBlockedError() : undefined) });
 
   let closing: Promise<void> | undefined;
   const close = () =>
@@ -392,14 +409,26 @@ export function createBackendSet(
         fetchImpl
       })
     : invalidFirecrawlFetch();
-  const fetchPage: BackendSet['fetchPage'] =
-    config.fetch.provider === 'firecrawl'
-      ? withFetchPolicy(
-          createHttpFetch({ fetchPage: ({ url, query, signal }) => firecrawlFetcher(url, query, signal) }),
-          config.fetch.fallback === 'http' ? httpFetch : undefined,
-          policyDeps
-        )
-      : httpFetch;
+  const firecrawlPage = config.fetch.provider === 'firecrawl'
+    ? createHttpFetch({ fetchPage: ({ url, query, signal }) => firecrawlFetcher(url, query, signal) })
+    : undefined;
+  const fetchPage: BackendSet['fetchPage'] = firecrawlPage
+    ? withFetchPolicy(firecrawlPage, config.fetch.fallback === 'http' ? httpFetch : undefined, policyDeps)
+    : httpFetch;
+  // Reddit (#149): Firecrawl gets one request, with no retry, no HTTP fallback and no headless,
+  // and nothing is recorded in its health. A Firecrawl that is already cooling down or disabled
+  // isn't called. Anything other than a real page becomes the Reddit error. Plain HTTP refuses
+  // without a request.
+  const redditPage: BackendSet['fetchPage'] = firecrawlPage
+    ? withTargetGuard(async (input) => {
+        if (policyDeps.health.get('firecrawl').state !== 'available') return redditBlocked(input.url, 'firecrawl');
+        const result = await firecrawlPage(input);
+        if (result.status !== 'ok' || !result.content || isBotCheckContent(result.content)) {
+          return redditBlocked(input.url, 'firecrawl');
+        }
+        return result;
+      }, networkGuard, 'firecrawl')
+    : async ({ url }) => redditBlocked(url, 'http');
 
   const fetchPageWithReaders = createSpecialContentResolver({
     readers: [
@@ -432,9 +461,11 @@ export function createBackendSet(
         })
     : undefined;
 
+  const guardedPage = withTargetGuard(fetchPageWithReaders, networkGuard, config.fetch.provider === 'firecrawl' ? 'firecrawl' : 'http');
   return {
     search,
-    fetchPage: withTargetGuard(fetchPageWithReaders, networkGuard, config.fetch.provider === 'firecrawl' ? 'firecrawl' : 'http'),
+    // Reddit is checked before the guard so a refused page costs no DNS lookup either.
+    fetchPage: async (input) => (isRedditUrl(input.url) ? redditPage(input) : guardedPage(input)),
     headlessFetch: createHeadlessFetch({ fetchPage: headlessPage }),
     ...(repoResearch ? { researchRepo: repoResearch } : {}),
     close

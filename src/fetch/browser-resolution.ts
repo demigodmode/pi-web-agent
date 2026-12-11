@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 
 export const BROWSER_PATH_ENV = 'PI_WEB_AGENT_BROWSER_PATH';
@@ -27,7 +28,8 @@ export type BrowserResolutionResult =
       ok: true;
       executablePath: string;
       browser: BrowserName;
-      source: 'config' | 'env' | 'auto';
+      /** `managed` is the headless shell Playwright installed for itself; launching without an explicit path picks the same build. */
+      source: 'config' | 'env' | 'auto' | 'managed';
       /** Found through a Flatpak export or snap wrapper, which may not start under Playwright. */
       sandboxed?: true;
     }
@@ -205,13 +207,19 @@ function isSandboxedPath(path: string): boolean {
   return /^\/snap\/bin\//.test(path) || /\/flatpak\/exports\/bin\//.test(path);
 }
 
+// A path from config or env can carry escape codes or line breaks; the notice has to stay one line.
+function singleLinePath(path: string): string {
+  // Only control characters go; ordinary spaces stay so the message names the exact path that was checked.
+  return path.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, ' ');
+}
+
 function configuredNotFound(path: string, source: 'config' | 'env'): BrowserResolutionResult {
   const label = source === 'config' ? BROWSER_PATH_CONFIG_KEY : BROWSER_PATH_ENV;
   return {
     ok: false,
     error: {
       code: 'CONFIGURED_BROWSER_NOT_FOUND',
-      message: `Configured browser path was not found: ${path} (from ${label})`
+      message: `Configured browser path was not found: ${singleLinePath(path)} (from ${label})`
     }
   };
 }
@@ -306,7 +314,8 @@ export async function resolveBrowserExecutable({
   homeDir,
   fileExists = defaultFileExists,
   queryRegistry = (key: string) => runCommandText('reg', ['query', key, '/ve']),
-  findAppBundle = (bundleId: string) => runCommandText('mdfind', [`kMDItemCFBundleIdentifier == '${bundleId}'`])
+  findAppBundle = (bundleId: string) => runCommandText('mdfind', [`kMDItemCFBundleIdentifier == '${bundleId}'`]),
+  managedHeadlessShellPath = defaultManagedHeadlessShellPath
 }: {
   configuredPath?: string;
   platform?: SupportedPlatform;
@@ -315,6 +324,8 @@ export async function resolveBrowserExecutable({
   fileExists?: (path: string) => Promise<boolean>;
   queryRegistry?: (key: string) => Promise<string>;
   findAppBundle?: (bundleId: string) => Promise<string>;
+  /** Playwright's own headless shell, the build `launch({ headless: true })` uses. */
+  managedHeadlessShellPath?: () => string | undefined;
 } = {}): Promise<BrowserResolutionResult> {
   // Config wins over the env var, which wins over detection.
   const fromConfig = configuredPath?.trim();
@@ -376,6 +387,12 @@ export async function resolveBrowserExecutable({
     if (isSandboxedPath(path) && (await fileExists(path))) return found(candidate, path);
   }
 
+  // Headless fetch launches Playwright's own headless shell when nothing else is found, so doctor must count it too.
+  const managed = managedHeadlessShellPath();
+  if (managed && (await fileExists(managed))) {
+    return { ok: true, executablePath: managed, browser: 'chromium', source: 'managed' };
+  }
+
   return {
     ok: false,
     error: {
@@ -383,6 +400,25 @@ export async function resolveBrowserExecutable({
       message: 'No compatible local browser was found for headless fetch.'
     }
   };
+}
+
+/**
+ * The headless shell path from the same playwright-core copy that `playwright` loads, so it
+ * matches the build `launch({ headless: true })` picks, on every platform. `chromium.executablePath()`
+ * is the full build, which headless launches don't use. The registry is internal API, so any
+ * failure reads as "not installed".
+ */
+export function defaultManagedHeadlessShellPath(): string | undefined {
+  try {
+    const requireFromHere = createRequire(import.meta.url);
+    const requireFromPlaywright = createRequire(requireFromHere.resolve('playwright'));
+    const core = requireFromPlaywright('playwright-core/lib/coreBundle') as {
+      registry: { registry: { findExecutable(name: string): { executablePath(sdkLanguage: string): string | undefined } | undefined } };
+    };
+    return core.registry.registry.findExecutable('chromium-headless-shell')?.executablePath('javascript') || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function defaultFileExists(path: string): Promise<boolean> {

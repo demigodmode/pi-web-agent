@@ -198,6 +198,7 @@ export default function extension(pi: ExtensionAPI) {
   pi.registerTool({
     name: 'web_explore',
     label: 'Web Explore',
+    promptSnippet: 'Search the web and read the best sources',
     description:
       'Search the web and read the best sources, using bounded search/fetch passes, source ranking, and targeted headless escalation. ' +
       'The query is used as the first search as written, so make it a short, specific search request rather than a conversational sentence. ' +

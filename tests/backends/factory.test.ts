@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackendSet } from '../../src/backends/factory.js';
+import { createProviderHealth } from '../../src/backends/provider-health.js';
 import { DEFAULT_BACKEND_CONFIG } from '../../src/backends/config.js';
 import { createNetworkGuard } from '../../src/fetch/network-guard.js';
 import { createResearchWorkflow } from '../../src/orchestration/index.js';
@@ -1191,6 +1192,198 @@ describe('backend factory private address guard', () => {
     expect(result).toMatchObject({ status: 'error', error: { code: 'BLOCKED_PRIVATE_ADDRESS' } });
     expect(result.presentation).toBeDefined();
     expect(directFetch).not.toHaveBeenCalled();
+  });
+
+  describe('Reddit pages (#149)', () => {
+    const redditUrl = 'https://www.reddit.com/r/selfhosted/comments/abc/dash/';
+    const redditMessage = "Reddit blocks automated reads, so this page can't be read.";
+
+    it('refuses a Reddit page on plain HTTP without any network call or headless escalation', async () => {
+      const modelFetch = vi.fn();
+      const globalFetch = vi.fn();
+      vi.stubGlobal('fetch', globalFetch);
+      const backends = createBackendSet(DEFAULT_BACKEND_CONFIG, {
+        ...offlineNetworkDeps(),
+        createModelFetch: () => modelFetch as never
+      });
+
+      const result = await backends.fetchPage({ url: redditUrl });
+
+      expect(result.status).toBe('error');
+      expect(result.error).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage, failure: { kind: 'site_blocks_automation' } });
+      expect(modelFetch).not.toHaveBeenCalled();
+      expect(globalFetch).not.toHaveBeenCalled();
+    });
+
+    it('sends a Reddit page to Firecrawl once and returns the Reddit error on a 410 without HTTP fallback', async () => {
+      const firecrawl = vi.fn(async (url: string) => ({
+        status: 'error' as const, url, metadata: { method: 'firecrawl' as const, cacheHit: false },
+        error: { code: 'HTTP_STATUS', message: 'HTTP 410 (gone)', failure: { kind: 'bad_response' as const, httpStatus: 410 } }
+      }));
+      const httpFallback = vi.fn();
+      let created = 0;
+      const createHttpFetch = (options?: { fetchPage?: (input: { url: string; query?: string }) => Promise<any> }) => {
+        const isFallback = created++ === 0;
+        return async (input: { url: string; query?: string }) => isFallback ? httpFallback(input) : options!.fetchPage!(input);
+      };
+      const backends = createBackendSet(
+        { search: { provider: 'duckduckgo' }, fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002', fallback: 'http' }, headless: { provider: 'local-browser' } },
+        { ...offlineNetworkDeps(), createFirecrawlFetch: () => firecrawl, createHttpFetch: createHttpFetch as never }
+      );
+
+      const result = await backends.fetchPage({ url: redditUrl });
+
+      expect(firecrawl).toHaveBeenCalledTimes(1);
+      expect(httpFallback).not.toHaveBeenCalled();
+      expect(result.status).toBe('error');
+      expect(result.status).not.toBe('needs_headless');
+      expect(result.error).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage });
+    });
+
+    it('does not penalize Firecrawl after it refuses a Reddit page', async () => {
+      const firecrawl = vi.fn(async (url: string, _query?: string) => ({
+        status: 'error' as const, url, metadata: { method: 'firecrawl' as const, cacheHit: false },
+        error: { code: 'HTTP_STATUS', message: 'HTTP 410 (gone)', failure: { kind: 'bad_response' as const, httpStatus: 410 } }
+      }));
+      const backends = createBackendSet(
+        { search: { provider: 'duckduckgo' }, fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' }, headless: { provider: 'local-browser' } },
+        { ...offlineNetworkDeps(), createFirecrawlFetch: () => firecrawl }
+      );
+
+      await backends.fetchPage({ url: redditUrl });
+      await backends.fetchPage({ url: 'https://example.com/page' });
+
+      expect(firecrawl).toHaveBeenCalledTimes(2);
+      expect(firecrawl).toHaveBeenLastCalledWith('https://example.com/page', undefined, undefined);
+    });
+
+    it('turns a Firecrawl needs_headless answer for a Reddit page into the Reddit error', async () => {
+      const firecrawl = vi.fn(async (url: string) => ({
+        status: 'needs_headless' as const, url, metadata: { method: 'firecrawl' as const, cacheHit: false },
+        error: { code: 'WEAK_EXTRACTION', message: 'Firecrawl did not return useful page text.' }
+      }));
+      const backends = createBackendSet(
+        { search: { provider: 'duckduckgo' }, fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002', fallback: 'http' }, headless: { provider: 'local-browser' } },
+        { ...offlineNetworkDeps(), createFirecrawlFetch: () => firecrawl }
+      );
+
+      const result = await backends.fetchPage({ url: redditUrl });
+
+      expect(result.status).toBe('error');
+      expect(result.error?.code).toBe('SITE_BLOCKS_AUTOMATION');
+    });
+
+    it('returns a Firecrawl page for Reddit when Firecrawl can read it', async () => {
+      const firecrawl = vi.fn(async (url: string) => ({
+        status: 'ok' as const, url, content: { text: 'Thread text from Firecrawl.' },
+        metadata: { method: 'firecrawl' as const, cacheHit: false }
+      }));
+      const backends = createBackendSet(
+        { search: { provider: 'duckduckgo' }, fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' }, headless: { provider: 'local-browser' } },
+        { ...offlineNetworkDeps(), createFirecrawlFetch: () => firecrawl }
+      );
+
+      const result = await backends.fetchPage({ url: redditUrl });
+
+      expect(result).toMatchObject({ status: 'ok', metadata: { method: 'firecrawl' } });
+    });
+    it('makes one Firecrawl request for a Reddit page on a 503 and returns the Reddit error', async () => {
+      const firecrawl = vi.fn(async (url: string) => ({
+        status: 'error' as const, url, metadata: { method: 'firecrawl' as const, cacheHit: false },
+        error: { code: 'FETCH_FAILED', message: 'Firecrawl scrape failed: HTTP 503', failure: { kind: 'transient' as const, httpStatus: 503 } }
+      }));
+      const backends = createBackendSet(
+        { ...DEFAULT_BACKEND_CONFIG, fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' } },
+        { ...offlineNetworkDeps(), createFirecrawlFetch: () => firecrawl }
+      );
+
+      const result = await backends.fetchPage({ url: redditUrl });
+
+      expect(firecrawl).toHaveBeenCalledTimes(1);
+      expect(result.error).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage });
+    });
+
+    it('leaves Firecrawl usable after a 429 on a Reddit page', async () => {
+      const firecrawl = vi.fn(async (url: string) => url.includes('reddit')
+        ? {
+            status: 'error' as const, url, metadata: { method: 'firecrawl' as const, cacheHit: false },
+            error: { code: 'FETCH_FAILED', message: 'Firecrawl scrape failed: HTTP 429', failure: { kind: 'rate_limited' as const, httpStatus: 429 } }
+          }
+        : { status: 'ok' as const, url, content: { text: 'Plain docs text.' }, metadata: { method: 'firecrawl' as const, cacheHit: false } });
+      const backends = createBackendSet(
+        { ...DEFAULT_BACKEND_CONFIG, fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' } },
+        { ...offlineNetworkDeps(), createFirecrawlFetch: () => firecrawl }
+      );
+
+      const reddit = await backends.fetchPage({ url: redditUrl });
+      const docs = await backends.fetchPage({ url: 'https://docs.example.org/page' });
+
+      expect(reddit.error?.code).toBe('SITE_BLOCKS_AUTOMATION');
+      expect(docs).toMatchObject({ status: 'ok', metadata: { method: 'firecrawl' } });
+      expect(firecrawl).toHaveBeenCalledTimes(2);
+    });
+
+    it('makes no Firecrawl request for a Reddit page while Firecrawl is cooling down', async () => {
+      const firecrawl = vi.fn();
+      const providerHealth = createProviderHealth();
+      providerHealth.record('firecrawl', { kind: 'rate_limited', providerRetryAfterMs: 60_000 });
+      const backends = createBackendSet(
+        { ...DEFAULT_BACKEND_CONFIG, fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' } },
+        { ...offlineNetworkDeps(), createFirecrawlFetch: () => firecrawl, providerHealth }
+      );
+
+      const result = await backends.fetchPage({ url: redditUrl });
+
+      expect(firecrawl).not.toHaveBeenCalled();
+      expect(result.error).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage });
+    });
+
+    it('turns a Firecrawl 200 bot-check page for a Reddit URL into the Reddit error', async () => {
+      const firecrawl = vi.fn(async (url: string) => ({
+        status: 'ok' as const, url,
+        content: { text: 'Just a moment... Checking your browser before accessing reddit.com.', botCheck: true },
+        metadata: { method: 'firecrawl' as const, cacheHit: false }
+      }));
+      const backends = createBackendSet(
+        { ...DEFAULT_BACKEND_CONFIG, fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' } },
+        { ...offlineNetworkDeps(), createFirecrawlFetch: () => firecrawl }
+      );
+
+      const result = await backends.fetchPage({ url: redditUrl });
+
+      expect(result.status).toBe('error');
+      expect(result.error).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage });
+    });
+
+    it('refuses a normal URL that redirects to Reddit without requesting Reddit', async () => {
+      const requested: string[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        requested.push(url);
+        return new Response(null, { status: 302, headers: { location: 'https://www.reddit.com/r/selfhosted/comments/abc/dash/' } });
+      }));
+      const backends = createBackendSet(DEFAULT_BACKEND_CONFIG, offlineNetworkDeps());
+
+      const result = await backends.fetchPage({ url: 'https://example.com/short' });
+
+      expect(result.status).toBe('error');
+      expect(result.error).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage });
+      expect(requested).toEqual(['https://example.com/short']);
+    });
+  });
+  it('refuses a PDF link that redirects to Reddit without requesting Reddit (#149)', async () => {
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requested.push(url);
+      return new Response(null, { status: 302, headers: { location: 'https://www.reddit.com/r/selfhosted/comments/abc/dash/' } });
+    }));
+    const backends = createBackendSet(DEFAULT_BACKEND_CONFIG, offlineNetworkDeps());
+
+    const result = await backends.fetchPage({ url: 'https://example.com/report.pdf' });
+
+    expect(result.error).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: "Reddit blocks automated reads, so this page can't be read." });
+    expect(requested).toEqual(['https://example.com/report.pdf']);
   });
 
   it('never hands a private url to Firecrawl or its http fallback', async () => {

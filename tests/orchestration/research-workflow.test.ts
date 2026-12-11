@@ -8,6 +8,8 @@ import type { WebFetchResponse, WebSearchResponse } from '../../src/types.js';
 import { chainSearch, withSearchPolicy } from '../../src/backends/fallback-policy.js';
 import { createProviderHealth } from '../../src/backends/provider-health.js';
 import extension from '../../src/extension.js';
+import { DEFAULT_BACKEND_CONFIG } from '../../src/backends/config.js';
+import { serializeExploreResult } from '../../src/tools/serialize-explore-result.js';
 
 describe('research workflow composition', () => {
   it('resolves three worker headless candidates after one successful escalation', async () => {
@@ -299,6 +301,238 @@ describe('research workflow composition', () => {
     expect(result.decision.action).toBeDefined();
   });
 
+  describe('Reddit pages (#149)', () => {
+    const redditUrl = 'https://www.reddit.com/r/selfhosted/comments/abc/dash/';
+    const redditMessage = "Reddit blocks automated reads, so this page can't be read.";
+    const offlineBackends = (headlessFetch: ReturnType<typeof vi.fn>) => createBackendSet(DEFAULT_BACKEND_CONFIG, {
+      networkGuard: createNetworkGuard({}, { lookup: async () => [{ address: '93.184.216.34', family: 4 }] }),
+      createModelFetch: () => vi.fn() as never,
+      createHeadlessFetch: () => headlessFetch as never,
+      createGuardProxy: vi.fn(async () => {
+        throw new Error('tests must not start a real guard proxy');
+      }),
+      policy: { sleep: async () => undefined, random: () => 0 }
+    });
+
+    it('reports a pasted Reddit link once as a required source that could not be read, with no browser', async () => {
+      const globalFetch = vi.fn();
+      vi.stubGlobal('fetch', globalFetch);
+      const headlessFetch = vi.fn(async () => { throw new Error('unexpected headless retry'); });
+      const backends = offlineBackends(headlessFetch);
+      const workflow = createResearchWorkflow({
+        search: async () => ({ status: 'ok', results: [], metadata: { backend: 'duckduckgo', cacheHit: false } }),
+        fetchPage: backends.fetchPage,
+        headlessFetch: backends.headlessFetch
+      });
+      try {
+        const webExplore = createWebExploreTool({ explore: workflow.run });
+        const response = await webExplore({ query: `Summarize ${redditUrl}` });
+        const text = serializeExploreResult(response);
+
+        expect(response.requiredSourceFailures).toEqual([
+          expect.objectContaining({ url: 'https://www.reddit.com/r/selfhosted/comments/abc/dash', code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage, reason: 'read-failed' })
+        ]);
+        expect(text.split(redditMessage)).toHaveLength(2);
+        expect(response.caveat).toBe('Evidence is partial: one or more sites block automated reads, so those pages could not be read.');
+        expect(response.metadata?.caveatReasons).toEqual(['site-blocks-automation']);
+        expect(headlessFetch).not.toHaveBeenCalled();
+        expect(globalFetch).not.toHaveBeenCalled();
+      } finally {
+        await workflow.close();
+        await backends.close();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('reports a pasted Reddit link that Firecrawl answers with a bot check as one required failure, with no browser', async () => {
+      const headlessFetch = vi.fn(async () => { throw new Error('unexpected headless retry'); });
+      const backends = createBackendSet({
+        ...DEFAULT_BACKEND_CONFIG,
+        search: { provider: 'duckduckgo' },
+        fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' }
+      }, {
+        networkGuard: createNetworkGuard({}, { lookup: async () => [{ address: '93.184.216.34', family: 4 }] }),
+        createModelFetch: () => vi.fn() as never,
+        createFirecrawlFetch: () => vi.fn(async (url: string) => ({
+          status: 'ok' as const, url,
+          content: { text: 'Checking your browser before accessing reddit.com.', botCheck: true },
+          metadata: { method: 'firecrawl' as const, cacheHit: false }
+        })) as never,
+        createHeadlessFetch: () => headlessFetch as never,
+        createGuardProxy: vi.fn(async () => { throw new Error('tests must not start a real guard proxy'); }),
+        policy: { sleep: async () => undefined, random: () => 0 }
+      });
+      const workflow = createResearchWorkflow({
+        search: async () => ({ status: 'ok', results: [], metadata: { backend: 'duckduckgo', cacheHit: false } }),
+        fetchPage: backends.fetchPage,
+        headlessFetch: backends.headlessFetch
+      });
+      try {
+        const response = await createWebExploreTool({ explore: workflow.run })({ query: `Summarize ${redditUrl}` });
+
+        expect(response.requiredSourceFailures).toHaveLength(1);
+        expect(response.requiredSourceFailures?.[0]).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage });
+        expect(headlessFetch).not.toHaveBeenCalled();
+      } finally {
+        await workflow.close();
+        await backends.close();
+      }
+    });
+
+    it('says once that Reddit hits were skipped, even when Reddit was the only hit', async () => {
+      const fetchPage = vi.fn();
+      const workflow = createResearchWorkflow({
+        search: async () => ({
+          status: 'ok',
+          results: [
+            { title: 'Thread one', url: redditUrl, snippet: 'People recommend dash.' },
+            { title: 'Thread two', url: 'https://old.reddit.com/r/selfhosted', snippet: 'More opinions.' }
+          ],
+          metadata: { backend: 'duckduckgo', cacheHit: false }
+        }),
+        fetchPage,
+        headlessFetch: vi.fn(async () => { throw new Error('unexpected headless retry'); })
+      });
+      try {
+        const response = await createWebExploreTool({ explore: workflow.run })({ query: 'best self-hosted dashboard' });
+        const text = serializeExploreResult(response);
+
+        expect(fetchPage).not.toHaveBeenCalled();
+        expect(text.split('Skipped 2 Reddit results: Reddit blocks automated reads.')).toHaveLength(2);
+      } finally {
+        await workflow.close();
+      }
+    });
+
+    it('keeps the refusal when a search result redirects to a Reddit thread, and tells the model once (#149)', async () => {
+      const requested: string[] = [];
+      const globalFetch = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+        requested.push(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+        return new Response(null, { status: 302, headers: { location: redditUrl } });
+      });
+      vi.stubGlobal('fetch', globalFetch);
+      const headlessFetch = vi.fn(async () => { throw new Error('unexpected headless retry'); });
+      const backends = createBackendSet(DEFAULT_BACKEND_CONFIG, {
+        networkGuard: createNetworkGuard({}, { lookup: async () => [{ address: '93.184.216.34', family: 4 }] }),
+        createModelFetch: () => ((input, init) => globalThis.fetch(input, init)) as typeof fetch,
+        createHeadlessFetch: () => headlessFetch as never,
+        createGuardProxy: vi.fn(async () => { throw new Error('tests must not start a real guard proxy'); }),
+        policy: { sleep: async () => undefined, random: () => 0 }
+      });
+      const workflow = createResearchWorkflow({
+        search: async () => ({
+          status: 'ok',
+          results: [{ title: 'Dashboard opinions', url: 'https://news.example/article', snippet: 'Self-hosted dashboard opinions.' }],
+          metadata: { backend: 'duckduckgo', cacheHit: false }
+        }),
+        fetchPage: backends.fetchPage,
+        headlessFetch: backends.headlessFetch
+      });
+      try {
+        const response = await createWebExploreTool({ explore: workflow.run })({ query: 'best self-hosted dashboard opinions' });
+        const text = serializeExploreResult(response);
+
+        expect(requested).toEqual(['https://news.example/article']);
+        expect(response.metadata?.siteBlockedReads).toBe(1);
+        expect(text).not.toContain("Don't try to get around the Reddit block");
+        expect(text.split("Don't try other ways to fetch the skipped results").length).toBe(2);
+        expect(text).not.toContain('ask them to paste the thread text');
+        expect(headlessFetch).not.toHaveBeenCalled();
+      } finally {
+        await workflow.close();
+        await backends.close();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('closes promptly when a headless retry returns nothing for a non-Reddit thread', async () => {
+      const workflow = createResearchWorkflow({
+        search: async () => ({ status: 'ok', results: [], metadata: { backend: 'duckduckgo', cacheHit: false } }),
+        fetchPage: async ({ url }) => ({
+          status: 'ok' as const, url,
+          content: { text: 'Checking your browser before reading this thread.', botCheck: true },
+          metadata: { method: 'firecrawl' as const, cacheHit: false }
+        }),
+        headlessFetch: vi.fn()
+      });
+      await workflow.run({ query: 'Read https://forum.example.test/t/thread/12' }).catch(() => undefined);
+      await workflow.close();
+    });
+
+    it('counts a skipped Reddit hit even when the deadline cuts the pass short', async () => {
+      vi.useFakeTimers();
+      const docsUrl = 'https://docs.example.com/guide';
+      const slowUrl = 'https://slow.example.com/guide';
+      let resolveSlow!: (response: WebFetchResponse) => void;
+      const workflow = createResearchWorkflow({
+        search: async () => ({ status: 'ok', results: [
+          { title: 'Thread', url: redditUrl, snippet: 'People recommend dash.' },
+          { title: 'Docs', url: docsUrl, snippet: 'Guide' },
+          { title: 'Slow', url: slowUrl, snippet: 'Guide' }
+        ], metadata: { backend: 'duckduckgo', cacheHit: false } }),
+        fetchPage: ({ url }) => url === docsUrl
+          ? Promise.resolve({ status: 'ok' as const, url, content: { title: 'Guide', text: 'Guide evidence.' }, metadata: { method: 'http' as const, cacheHit: false } })
+          : new Promise<WebFetchResponse>((resolve) => { resolveSlow = resolve; }),
+        headlessFetch: vi.fn(async () => { throw new Error('unexpected headless retry'); })
+      });
+      try {
+        const run = createWebExploreTool({ explore: workflow.run })({ query: 'best self-hosted dashboard' });
+        await vi.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(120_000);
+        const response = await run;
+        expect(response.metadata?.budgetReason).toBe('deadline');
+        expect(serializeExploreResult(response).split('Skipped 1 Reddit result: Reddit blocks automated reads.')).toHaveLength(2);
+      } finally {
+        resolveSlow?.({ status: 'ok', url: slowUrl, content: { title: 'Slow', text: 'Late evidence' }, metadata: { method: 'http', cacheHit: false } });
+        await workflow.close();
+        vi.useRealTimers();
+      }
+    });
+
+    it('counts one Reddit thread once when search returns it with tracking parameters', async () => {
+      const workflow = createResearchWorkflow({
+        search: async () => ({
+          status: 'ok',
+          results: [
+            { title: 'Thread', url: redditUrl, snippet: 'People recommend dash.' },
+            { title: 'Thread again', url: `${redditUrl}?utm_source=search`, snippet: 'People recommend dash.' }
+          ],
+          metadata: { backend: 'duckduckgo', cacheHit: false }
+        }),
+        fetchPage: vi.fn(),
+        headlessFetch: vi.fn(async () => { throw new Error('unexpected headless retry'); })
+      });
+      try {
+        const response = await createWebExploreTool({ explore: workflow.run })({ query: 'best self-hosted dashboard' });
+        const text = serializeExploreResult(response);
+        expect(text.split('Skipped 1 Reddit result: Reddit blocks automated reads.')).toHaveLength(2);
+      } finally {
+        await workflow.close();
+      }
+    });
+
+    it('never fetches or browses a Reddit search result', async () => {
+      const fetchPage = vi.fn();
+      const headlessFetch = vi.fn(async () => { throw new Error('unexpected headless retry'); });
+      const workflow = createResearchWorkflow({
+        search: async () => ({
+          status: 'ok',
+          results: [{ title: 'Reddit thread', url: redditUrl, snippet: 'People recommend dash.' }],
+          metadata: { backend: 'duckduckgo', cacheHit: false }
+        }),
+        fetchPage,
+        headlessFetch
+      });
+      try {
+        await workflow.run({ query: 'best self-hosted dashboard' });
+        expect(fetchPage).not.toHaveBeenCalledWith(expect.objectContaining({ url: redditUrl }));
+        expect(headlessFetch).not.toHaveBeenCalled();
+      } finally {
+        await workflow.close();
+      }
+    });
+  });
+
   it('uses fetchPage for direct urls before relying on search', async () => {
     const fetchPage = vi.fn(async ({ url }) => ({
       status: 'ok' as const,
@@ -528,7 +762,7 @@ describe('research workflow composition', () => {
     const search = vi.fn(async () => ({
       status: 'ok' as const,
       results: [
-        { title: 'User discussion', url: 'https://reddit.com/r/react/comments/123', snippet: 'User experience' },
+        { title: 'User discussion', url: 'https://forum.example.com/t/react-api/123', snippet: 'User experience' },
         { title: 'Issue discussion', url: 'https://github.com/facebook/react/issues/456', snippet: 'User experience' }
       ],
       metadata: { backend: 'duckduckgo' as const, cacheHit: false }
@@ -561,7 +795,7 @@ describe('research workflow composition', () => {
     const search = vi.fn(async () => ({
       status: 'ok' as const,
       results: [
-        { title: 'User discussion', url: 'https://reddit.com/r/react/comments/123', snippet: 'User experience' },
+        { title: 'User discussion', url: 'https://forum.example.com/t/react-api/123', snippet: 'User experience' },
         { title: 'Issue discussion', url: 'https://github.com/facebook/react/issues/456', snippet: 'User experience' }
       ],
       metadata: { backend: 'duckduckgo' as const, cacheHit: false }
@@ -586,7 +820,7 @@ describe('research workflow composition', () => {
     const search = vi.fn(async () => ({
       status: 'ok' as const,
       results: [
-        { title: 'User discussion', url: 'https://reddit.com/r/react/comments/123', snippet: 'User experience' },
+        { title: 'User discussion', url: 'https://forum.example.com/t/react-api/123', snippet: 'User experience' },
         { title: 'Issue discussion', url: 'https://github.com/facebook/react/issues/456', snippet: 'User experience' }
       ],
       metadata: { backend: 'duckduckgo' as const, cacheHit: false }

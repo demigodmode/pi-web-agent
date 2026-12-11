@@ -7,6 +7,7 @@ export type EvidenceCaveatReason =
   | 'low-diversity'
   | 'unreadable-direct-source'
   | 'unreadable-thread-source'
+  | 'site-blocks-automation'
   | 'possible-conflict'
   | 'bot-check'
   | 'partial-search-coverage'
@@ -84,8 +85,10 @@ export function analyzeEvidenceQuality({
   const hasOnlyCommunityEvidence = evidence.length > 0 && evidence.every((item) =>
     item.sourceKind === 'community' || item.sourceKind === 'issue-thread' || item.sourceKind === 'official-discussion');
   const hasLowDiversity = evidence.length > 1 && distinctHosts <= 1;
-  const hasUnreadableDirectSource = gaps.some((gap) => /Direct URL could not be read reliably/i.test(gap.message));
-  const hasUnreadableThreadSource = gaps.some((gap) => /Thread source could not be read reliably/i.test(gap.message));
+  // Refused Reddit reads have their own reason, so they stay out of the generic unreadable wording (#149).
+  const genericGaps = gaps.filter((gap) => gap.failure?.kind !== 'site_blocks_automation');
+  const hasUnreadableDirectSource = genericGaps.some((gap) => /Direct URL could not be read reliably/i.test(gap.message));
+  const hasUnreadableThreadSource = genericGaps.some((gap) => /Thread source could not be read reliably/i.test(gap.message));
   const hasPossibleConflict = hasConflictMarkers(evidence);
   const hasBotCheck = lowValueOutcomes.some((outcome) => outcome.kind === 'bot-check');
 

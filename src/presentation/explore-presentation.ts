@@ -1,7 +1,7 @@
 import type { FetchMethod, WebExploreResponse } from '../types.js';
 import type { PresentationEnvelope } from './types.js';
 import { attemptLines } from './search-presentation.js';
-import { clipTerminalText, endWithPeriod, safeDisplayQuery, sanitizeTerminalText } from './explore-display-text.js';
+import { clipTerminalText, endWithPeriod, formatCitedFinding, safeDisplayQuery, sanitizeTerminalText } from './explore-display-text.js';
 import { formatResearchContext } from './research-context.js';
 import { sourceSafetyNotices } from '../safety/result-notices.js';
 
@@ -45,9 +45,27 @@ export function searchFailureNotices(result: Pick<WebExploreResponse, 'searchUna
   return [...new Set(lines)];
 }
 
-/** The search notices a result shows: unavailable providers, then failures when nothing usable came back. */
-export function searchNoticeLines(result: Pick<WebExploreResponse, 'searchUnavailable' | 'searchFailures' | 'findings' | 'sources'>, clean: (text: string) => string = (text) => text): string[] {
-  return [...searchUnavailableNotices(result, clean), ...searchFailureNotices(result, clean)];
+/**
+ * The configured browser path was missing on a discretionary read. A required link that hit the same error
+ * already says so in its own notice, so this one stays quiet then.
+ */
+export function browserUnavailableNotices(result: Pick<WebExploreResponse, 'browserUnavailable' | 'requiredSourceFailures'>, clean: (text: string) => string = (text) => text): string[] {
+  const message = result.browserUnavailable?.message;
+  if (!message) return [];
+  if (result.requiredSourceFailures?.some((failure) => failure.message.includes(message))) return [];
+  return [clean(`${endWithPeriod(message)} Pages that needed a browser were not read. Point the path at an installed Chromium or remove it, then run /web-agent doctor to check.`)];
+}
+
+/** Reddit hits left unread (#149). One line, so the model and the terminal both say it once. */
+export function redditSkippedNotices(result: Pick<WebExploreResponse, 'skippedRedditResults'>, clean: (text: string) => string = (text) => text): string[] {
+  const count = result.skippedRedditResults;
+  if (!count) return [];
+  return [clean(`Skipped ${count} Reddit ${count === 1 ? 'result' : 'results'}: Reddit blocks automated reads.`)];
+}
+
+/** The notice lines a result shows: a missing browser, unavailable providers, failures when nothing usable came back, then skipped Reddit hits. */
+export function searchNoticeLines(result: Pick<WebExploreResponse, 'browserUnavailable' | 'requiredSourceFailures' | 'searchUnavailable' | 'searchFailures' | 'findings' | 'sources' | 'skippedRedditResults'>, clean: (text: string) => string = (text) => text): string[] {
+  return [...browserUnavailableNotices(result, clean), ...searchUnavailableNotices(result, clean), ...searchFailureNotices(result, clean), ...redditSkippedNotices(result, clean)];
 }
 
 function joinSourceIds(ids: readonly string[]): string {
@@ -108,13 +126,16 @@ function buildLegacyExplorePresentation(result: WebExploreResponse): Presentatio
     ? `Internal research: web_search ×${result.metadata.searchPasses}${fanoutNote}, web_fetch ×${result.metadata.fetchedPages}, web_fetch_headless ×${result.metadata.headlessAttempts}`
     : undefined;
   const hasEvidence = result.findings.length > 0 || result.sources.length > 0;
+  const findingMethod = (index: number) => {
+    const id = result.findingSourceIds?.[index]?.[0];
+    return methodTag(id ? result.evidence?.find(source => source.id === id)?.method : result.sources[index]?.method);
+  };
   const evidenceLines = hasEvidence
-    ? result.findings.map((finding, index) => `- ${methodTag(result.sources[index]?.method)}${sanitizeTerminalText(finding)}`)
+    ? result.findings.map((finding, index) => `- ${findingMethod(index)}${sanitizeTerminalText(finding)}`)
     : ['No usable evidence found.'];
   const verboseFindings = result.findings.map((finding, index) => {
     const ids = result.findingSourceIds?.[index] ?? [];
-    const sourceIds = ids.map(sanitizeTerminalText);
-    return `- ${methodTag(result.sources[index]?.method)}${sourceIds.length ? `[${sourceIds.join(', ')}] ` : ''}${sanitizeTerminalText(finding)}`;
+    return `- ${findingMethod(index)}${sanitizeTerminalText(formatCitedFinding(finding, ids, result.evidence))}`;
   });
   const preview = [
     ...searchNotices,
@@ -251,8 +272,8 @@ export function buildExplorePresentation(result: WebExploreResponse): Presentati
     !error && previewFindings.length ? '\nFindings\n' + previewFindings.join('\n') : undefined
   ].filter(Boolean).join('\n');
   const verboseFindings = result.findings.map((finding, index) => {
-    const ids = (result.findingSourceIds?.[index] ?? []).map(sanitizeTerminalText);
-    return `- ${ids.length ? `[${ids.join(', ')}] ` : ''}${sanitizeTerminalText(finding)}`;
+    const ids = result.findingSourceIds?.[index] ?? [];
+    return `- ${sanitizeTerminalText(formatCitedFinding(finding, ids, result.evidence))}`;
   });
   const retrieval = Object.entries(stats.methods)
     .filter((entry): entry is [keyof typeof methodLabels, number] => entry[1] !== undefined && entry[1] > 0)
