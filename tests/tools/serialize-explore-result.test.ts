@@ -14,6 +14,44 @@ describe('serializeExploreResult', () => {
     expect(singular).toContain('No usable evidence found.');
   });
 
+  it('tells the model once not to work around a blocked Reddit page, and only for Reddit blocks (#149)', () => {
+    const blocked = serializeExploreResult({
+      status: 'error', findings: [], sources: [], evidence: [],
+      requiredSourceFailures: [{
+        url: 'https://www.reddit.com/r/selfhosted/comments/abc/dash', code: 'SITE_BLOCKS_AUTOMATION', reason: 'read-failed',
+        message: "Reddit blocks automated reads, so this page can't be read.", failure: { kind: 'site_blocks_automation' }
+      }],
+      error: { code: 'DIRECT_SOURCE_READ_FAILED', message: 'Direct URL could not be read reliably.' }
+    } as WebExploreResponse);
+    expect(blocked.split("Don't try to get around the Reddit block").length).toBe(2);
+    expect(blocked).toContain('ask them to paste the thread text');
+    expect(blocked.split('Reddit blocks automated reads').length).toBe(2);
+    expect(blocked).toContain("Required source not read: https://www.reddit.com/r/selfhosted/comments/abc/dash.");
+
+    const skipped = serializeExploreResult({ status: 'ok', findings: [], sources: [], skippedRedditResults: 1 } as WebExploreResponse);
+    expect(skipped).toContain("Don't try other ways to fetch the skipped results.");
+    expect(skipped.split('Reddit blocks automated reads').length).toBe(2);
+    expect(skipped).not.toContain('ask them to paste the thread text');
+
+    const skipOnly = serializeExploreResult({ status: 'ok', findings: [], sources: [], skippedRedditResults: 2 } as WebExploreResponse);
+    expect(skipOnly.split("Don't try other ways to fetch the skipped results.").length).toBe(2);
+    expect(skipOnly).toContain('Use any sources you actually read.');
+    expect(skipOnly).toContain('If the answer needs the Reddit content, ask the user to paste it.');
+    expect(skipOnly).not.toContain('Use the other sources');
+
+    const skipMixed = serializeExploreResult({
+      status: 'ok', findings: ['A finding'], sources: [{ title: 'Docs', url: 'https://docs.test' }], findingSourceIds: [['S1']], evidence: [], skippedRedditResults: 1
+    } as WebExploreResponse);
+    expect(skipMixed.split("Don't try other ways to fetch the skipped results.").length).toBe(2);
+    expect(skipMixed).toContain('[S1] A finding');
+
+    const otherFailure = serializeExploreResult({
+      status: 'ok', findings: ['A finding'], sources: [{ title: 'Docs', url: 'https://docs.test' }], findingSourceIds: [['S1']], evidence: [],
+      requiredSourceFailures: [{ url: 'https://docs.test/page', code: 'DIRECT_SOURCE_READ_FAILED', reason: 'read-failed', message: 'Direct URL could not be read reliably: https://docs.test/page' }]
+    } as WebExploreResponse);
+    expect(otherFailure).not.toContain('Reddit blocks automated reads');
+  });
+
   it('uses allocated findings, explicit read cuts, coverage, and the single space-cut notice', () => {
     expect(serializeExploreResult({
       status: 'ok', findings: ['Presentation finding'], sources: [{ title: 'One', url: 'https://one.test' }, { title: 'Two', url: 'https://two.test' }],

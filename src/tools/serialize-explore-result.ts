@@ -17,18 +17,33 @@ function errorLine(result: WebExploreResponse): string {
   return safe ? `Refused: ${safe}` : 'Refused: Research request refused.';
 }
 
+// Model-only: the terminal already shows the Reddit notices, so this line is not repeated there (#149).
+// One line whatever the mix: a refused read (required or discretionary) or skipped search hits.
+function redditBlockGuidance(result: WebExploreResponse): string | undefined {
+  const blockedPage = (result.requiredSourceFailures ?? []).some((failure) => failure.failure?.kind === 'site_blocks_automation')
+    || (result.metadata?.siteBlockedReads ?? 0) > 0;
+  if (blockedPage) {
+    return "Don't try to get around the Reddit block: no old.reddit .json URLs, mirrors, archives, or shell fetches. Tell the user it can't be read and ask them to paste the thread text.";
+  }
+  if (result.skippedRedditResults) {
+    return "Don't try other ways to fetch the skipped results. Use any sources you actually read. If the answer needs the Reddit content, ask the user to paste it.";
+  }
+  return undefined;
+}
+
 export function serializeExploreResult(result: WebExploreResponse): string {
   const searchNotices = searchNoticeLines(result);
   const requiredNotices = (result.requiredSourceFailures ?? []).map((failure) =>
     `Required source not read: ${failure.url}. ${endWithPeriod(failure.message)} The requirements of this source were not checked.`);
+  const redditGuidance = redditBlockGuidance(result);
   const terminalError = result.status === 'error' ? errorLine(result) : undefined;
   const selection = result.modelResult;
   const context = selection?.contextLines.join('\n') ?? formatResearchContext(result.metadata).join('\n');
   const hasExcerpt = result.evidence?.some((item) => item.excerpts.some((excerpt) => Boolean(excerpt.text.trim()))) ?? false;
   if (result.findings.length === 0 && result.sources.length === 0 && !hasExcerpt) {
     return (terminalError
-      ? [...searchNotices, ...requiredNotices, terminalError, context]
-      : [...searchNotices, ...requiredNotices, 'No usable evidence found.', context, result.caveat === 'No usable sources were found.' ? undefined : result.caveat])
+      ? [...searchNotices, ...requiredNotices, redditGuidance, terminalError, context]
+      : [...searchNotices, ...requiredNotices, redditGuidance, 'No usable evidence found.', context, result.caveat === 'No usable sources were found.' ? undefined : result.caveat])
       .filter(Boolean).join('\n\n');
   }
   const evidenceById = new Map((result.evidence ?? []).map((item) => [item.id, item]));
@@ -68,6 +83,6 @@ export function serializeExploreResult(result: WebExploreResponse): string {
     ? `${id} is written for AI agents by the site's authors.`
     : `${id} includes instructions written for AI agents by the repo's author, not the user.`);
   const evidenceSection = evidence ? `${hasExcerpt ? `${REFERENCE_LABEL}\n` : ''}Evidence:\n${evidence}` : undefined;
-  return [...searchNotices, ...requiredNotices, terminalError, directed, ...neutral, findings.join('\n\n'), evidenceSection, !evidence && result.sources.length ? `Sources:\n${result.sources.map((source) => `- ${source.title}: ${source.url}`).join('\n')}` : undefined, cut, context, result.caveat]
+  return [...searchNotices, ...requiredNotices, redditGuidance, terminalError, directed, ...neutral, findings.join('\n\n'), evidenceSection, !evidence && result.sources.length ? `Sources:\n${result.sources.map((source) => `- ${source.title}: ${source.url}`).join('\n')}` : undefined, cut, context, result.caveat]
     .filter(Boolean).join('\n\n');
 }

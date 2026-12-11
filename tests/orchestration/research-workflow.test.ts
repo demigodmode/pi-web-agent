@@ -333,6 +333,8 @@ describe('research workflow composition', () => {
           expect.objectContaining({ url: 'https://www.reddit.com/r/selfhosted/comments/abc/dash', code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage, reason: 'read-failed' })
         ]);
         expect(text.split(redditMessage)).toHaveLength(2);
+        expect(response.caveat).toBe('Evidence is partial: one or more sites block automated reads, so those pages could not be read.');
+        expect(response.metadata?.caveatReasons).toEqual(['site-blocks-automation']);
         expect(headlessFetch).not.toHaveBeenCalled();
         expect(globalFetch).not.toHaveBeenCalled();
       } finally {
@@ -399,6 +401,46 @@ describe('research workflow composition', () => {
         expect(text.split('Skipped 2 Reddit results: Reddit blocks automated reads.')).toHaveLength(2);
       } finally {
         await workflow.close();
+      }
+    });
+
+    it('keeps the refusal when a search result redirects to a Reddit thread, and tells the model once (#149)', async () => {
+      const requested: string[] = [];
+      const globalFetch = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+        requested.push(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+        return new Response(null, { status: 302, headers: { location: redditUrl } });
+      });
+      vi.stubGlobal('fetch', globalFetch);
+      const headlessFetch = vi.fn(async () => { throw new Error('unexpected headless retry'); });
+      const backends = createBackendSet(DEFAULT_BACKEND_CONFIG, {
+        networkGuard: createNetworkGuard({}, { lookup: async () => [{ address: '93.184.216.34', family: 4 }] }),
+        createModelFetch: () => ((input, init) => globalThis.fetch(input, init)) as typeof fetch,
+        createHeadlessFetch: () => headlessFetch as never,
+        createGuardProxy: vi.fn(async () => { throw new Error('tests must not start a real guard proxy'); }),
+        policy: { sleep: async () => undefined, random: () => 0 }
+      });
+      const workflow = createResearchWorkflow({
+        search: async () => ({
+          status: 'ok',
+          results: [{ title: 'Dashboard opinions', url: 'https://news.example/article', snippet: 'Self-hosted dashboard opinions.' }],
+          metadata: { backend: 'duckduckgo', cacheHit: false }
+        }),
+        fetchPage: backends.fetchPage,
+        headlessFetch: backends.headlessFetch
+      });
+      try {
+        const response = await createWebExploreTool({ explore: workflow.run })({ query: 'best self-hosted dashboard opinions' });
+        const text = serializeExploreResult(response);
+
+        expect(requested).toEqual(['https://news.example/article']);
+        expect(response.metadata?.siteBlockedReads).toBe(1);
+        expect(text.split("Don't try to get around the Reddit block").length).toBe(2);
+        expect(text).toContain('ask them to paste the thread text');
+        expect(headlessFetch).not.toHaveBeenCalled();
+      } finally {
+        await workflow.close();
+        await backends.close();
+        vi.unstubAllGlobals();
       }
     });
 

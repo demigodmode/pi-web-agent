@@ -124,6 +124,14 @@ function directUnreadableMessage(url: string) {
     : `Direct URL could not be read reliably: ${url}`;
 }
 
+/** Caveat reasons for required links that were not read. Reddit blocks get their own reason, not the generic unreadable one (#149). */
+function requiredSourceCaveats(failures: RequiredSourceFailure[]): EvidenceCaveatReason[] {
+  const reasons: EvidenceCaveatReason[] = [];
+  if (failures.some((failure) => failure.failure?.kind !== 'site_blocks_automation')) reasons.push('unreadable-direct-source');
+  if (failures.some((failure) => failure.failure?.kind === 'site_blocks_automation')) reasons.push('site-blocks-automation');
+  return reasons;
+}
+
 function directHttpStatus(result: WebFetchResponse): number | undefined {
   return result.error?.failure?.httpStatus;
 }
@@ -201,9 +209,11 @@ function buildMetadata({
   presentationStats?: PresentationStats;
   requiredSourceFailures?: RequiredSourceFailure[];
 }) {
+  const siteBlockedReads = allGaps.filter((gap) => gap.failure?.kind === 'site_blocks_automation').length;
   return {
     searchPasses: executedQueries.length,
     fetchedPages: allEvidence.length + allGaps.length + allLowValueOutcomes.length,
+    ...(siteBlockedReads ? { siteBlockedReads } : {}),
     headlessAttempts: budget?.headless ?? headlessAttempts,
     exhaustedBudget,
     caveatReasons,
@@ -355,7 +365,10 @@ export function createResearchOrchestrator({
       };
       const requiredFailure = (url: string, reason: RequiredSourceFailure['reason'], code: string, message: string, failure?: RequiredSourceFailure['failure']) => {
         requiredSourceFailures.push({ url, reason, code, message, ...(failure ? { failure } : {}) });
-        if (reason === 'read-failed') allGaps.push({ kind: 'fetch-failed', message: directUnreadableMessage(url) });
+        // A refused Reddit read keeps its typed gap, so it still counts as a fetched page (#149).
+        if (reason === 'read-failed') allGaps.push(failure?.kind === 'site_blocks_automation'
+          ? { kind: 'fetch-failed', message, failure }
+          : { kind: 'fetch-failed', message: directUnreadableMessage(url) });
       };
       const complete = (result: Omit<ResearchOrchestratorResult, 'requiredSourceEvidence' | 'requiredSourceFailures'>): ResearchOrchestratorResult => {
         const hasRequiredFailure = requiredSourceFailures.length > 0;
@@ -387,7 +400,7 @@ export function createResearchOrchestrator({
             ...result.metadata,
             ...context,
             caveatReasons: hasRequiredFailure
-              ? [...new Set([...result.metadata.caveatReasons, 'unreadable-direct-source' as EvidenceCaveatReason])]
+              ? [...new Set([...result.metadata.caveatReasons, ...requiredSourceCaveats(requiredSourceFailures)])]
               : result.metadata.caveatReasons,
             ...(hasRequiredFailure ? { requiredSourceFailures: [...requiredSourceFailures] } : {})
           }
@@ -630,7 +643,7 @@ export function createResearchOrchestrator({
             allLowValueOutcomes,
             headlessAttempts,
             exhaustedBudget,
-            caveatReasons: [...quality.caveatReasons.filter((reason) => reason !== 'unknown-authority'), ...(requiredSourceFailures.length ? ['unreadable-direct-source' as EvidenceCaveatReason] : []), ...(exhaustedBudget ? ['budget-exhausted' as EvidenceCaveatReason] : [])],
+            caveatReasons: [...quality.caveatReasons.filter((reason) => reason !== 'unknown-authority'), ...requiredSourceCaveats(requiredSourceFailures), ...(exhaustedBudget ? ['budget-exhausted' as EvidenceCaveatReason] : [])],
             budgetReason: snapshot.limitReason,
             ...fanoutSnapshot(), requiredSourceFailures
           })

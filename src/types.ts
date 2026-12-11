@@ -234,6 +234,8 @@ export type WebExploreResponse = {
     fanoutSkipped?: SearchProviderName[];
     attempts?: Attempt[];
     requiredSourceFailures?: NonNullable<WebExploreResponse['requiredSourceFailures']>;
+    /** Reads a site refused because it blocks automated reads, required or discretionary (#149). */
+    siteBlockedReads?: number;
     presentationStats?: PresentationStats;
     executedQueries?: string[];
     /** Final rule-detected task gaps; excludes historical page failures. */

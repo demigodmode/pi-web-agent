@@ -19,6 +19,8 @@ function sentenceForReason(reason: EvidenceCaveatReason): string {
       return 'one or more linked sources could not be read reliably';
     case 'unreadable-thread-source':
       return 'one or more thread sources could not be read reliably';
+    case 'site-blocks-automation':
+      return 'one or more sites block automated reads, so those pages could not be read';
     case 'possible-conflict':
       return 'readable sources include cautionary or possibly conflicting guidance';
     case 'bot-check':
