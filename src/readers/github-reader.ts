@@ -111,9 +111,9 @@ class GithubHttpError extends Error {
   constructor(readonly status: number, readonly retryAfterMs?: number, readonly rateLimited = false) { super(`GitHub returned ${status}`); }
 }
 
-// Issues migrated from bugs.python.org open with a BPO table and a collapsed details block. Only that shape
-// at the very top of the body is removed; a normal table further down or elsewhere is left alone.
-const BPO_MIGRATION_HEADER = /^\s*BPO \|[^\n]*\n\s*---\s*\|[^\n]*\n[\s\S]*?<\/details>[ \t]*\n?/i;
+// Issues migrated from bugs.python.org open with the BPO table, an optional <sup> note, then a collapsed
+// details block. Only that whole structure at the top is removed. If any part is missing, the body is kept.
+const BPO_MIGRATION_HEADER = /^\s*BPO \|[^\r\n]*\r?\n\s*---\s*\|[^\r\n]*\r?\n(?:[A-Za-z][^\r\n|]*\|[^\r\n]*\r?\n)*\s*?(?:<sup>\*Note: these values[^\r\n]*<\/sup>\r?\n+)?\s*<details><summary>(?:Show more details|Note: these values[^<\r\n]*)<\/summary>\s*<p>[\s\S]*?<\/p>\s*<\/details>[ \t]*(?:\r?\n|$)/i;
 
 function stripMigrationHeader(body: string): string {
   return body.replace(BPO_MIGRATION_HEADER, '');

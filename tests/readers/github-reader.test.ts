@@ -483,4 +483,36 @@ describe('github reader cancellation', () => {
     const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/4');
     expect(res.content?.text).toBe(body);
   });
+
+  it('keeps a BPO-style table body whose migration block is not the whole structure', async () => {
+    const body = 'BPO | [1](https://bugs.python.org/issue1)\n--- | :---\nNosy | a\n\nReal diagnosis: parse_args drops the second group.\n\n<details><summary>Traceback</summary><p>\n\nTraceback (most recent call last)\n\n</p></details>\n';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Partial', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/5');
+    expect(res.content?.text).toBe(body);
+  });
+
+  it('keeps the issue body text that follows a stripped migration block', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const own = 'Real text after the migration block: the parser drops the second group.';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body: `${fixture.body}\n${own}\n` }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).toContain(own);
+    expect(res.content?.text).not.toContain('BPO |');
+    expect(res.content?.text).not.toContain('</details>');
+  });
+
+  it('strips a CRLF migrated header the same way', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const crlf = fixture.body.replace(/\n/g, '\r\n');
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body: crlf }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).not.toContain('BPO |');
+    expect(res.content?.text).not.toContain('</details>');
+  });
 });
