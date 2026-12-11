@@ -111,35 +111,37 @@ class GithubHttpError extends Error {
   constructor(readonly status: number, readonly retryAfterMs?: number, readonly rateLimited = false) { super(`GitHub returned ${status}`); }
 }
 
-// Issues migrated from bugs.python.org open with a BPO table, an optional <sup> note, then a collapsed details
-// block. A forward line walk removes exactly those lines. Anything unexpected returns the body unchanged.
-const MIGRATION_SUMMARY = /^<details><summary>(?:Show more details|Note: these values[^<]*)<\/summary>/i;
-const MIGRATION_NOTE = /^<sup>.*<\/sup>$/i;
+// Issues migrated from bugs.python.org open with a BPO table, the migration note, then a collapsed details
+// block of field dumps. A forward line walk removes exactly those lines. Anything unexpected returns the body unchanged.
+const MIGRATION_NOTE = /^<sup>\*?Note: these values reflect the state of the issue at the time it was migrated\b.*<\/sup>$/i;
+const MIGRATION_SUMMARY = /^<details><summary>Show more details<\/summary><p>$/i;
+const MIGRATION_CLOSE = '</p></details>';
 const TABLE_ROW = /^[A-Za-z][^|]*\|/;
 
 function stripMigrationHeader(body: string): string {
   const lines = body.split('\n');
+  const trimmed = (index: number) => lines[index]?.trim() ?? '';
   let i = 0;
-  while (i < lines.length && !lines[i]!.trim()) i++;
-  if (!/^BPO \|/.test(lines[i]?.trim() ?? '')) return body;
+  while (i < lines.length && !trimmed(i)) i++;
+  if (!/^BPO \|/.test(trimmed(i))) return body;
   i++;
-  if (!/^---\s*\|/.test(lines[i]?.trim() ?? '')) return body;
+  if (!/^---\s*\|/.test(trimmed(i))) return body;
   i++;
-  while (i < lines.length && (!lines[i]!.trim() || TABLE_ROW.test(lines[i]!.trim()))) i++;
-  if (i < lines.length && MIGRATION_NOTE.test(lines[i]!.trim())) {
-    i++;
-    while (i < lines.length && !lines[i]!.trim()) i++;
+  while (i < lines.length && (!trimmed(i) || TABLE_ROW.test(trimmed(i)))) i++;
+  if (!MIGRATION_NOTE.test(trimmed(i))) return body;
+  i++;
+  while (i < lines.length && !trimmed(i)) i++;
+  if (!MIGRATION_SUMMARY.test(trimmed(i))) return body;
+  for (let j = i + 1; j < lines.length; j++) {
+    const lower = lines[j]!.toLowerCase();
+    const close = lower.indexOf(MIGRATION_CLOSE);
+    // Another details block opening first means this isn't the migration layout; leave it alone.
+    if (lower.indexOf('<details', 0) !== -1 && (close === -1 || lower.indexOf('<details') < close)) return body;
+    if (close === -1) continue;
+    const after = lines[j]!.slice(close + MIGRATION_CLOSE.length).replace(/\r$/, '');
+    return (after.trim() ? [after, ...lines.slice(j + 1)] : lines.slice(j + 1)).join('\n');
   }
-  if (i >= lines.length || !MIGRATION_SUMMARY.test(lines[i]!.trim())) return body;
-  const opener = i;
-  let closer = -1;
-  for (let j = opener; j < lines.length; j++) {
-    if (lines[j]!.includes('</details>')) { closer = j; break; }
-  }
-  if (closer < 0) return body;
-  const after = lines[closer]!.slice(lines[closer]!.indexOf('</details>') + '</details>'.length).trim();
-  const kept = after ? [after, ...lines.slice(closer + 1)] : lines.slice(closer + 1);
-  return kept.join('\n');
+  return body;
 }
 
 function allowedAuthTarget(target: string): boolean {

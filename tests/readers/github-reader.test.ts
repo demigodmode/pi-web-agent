@@ -532,6 +532,33 @@ describe('github reader cancellation', () => {
     expect(res.content?.text).not.toContain('BPO |');
   });
 
+  it.each([
+    ['an ordinary "Show more details" block', (body: string) => body.replace(/<sup>[^\n]*<\/sup>/, '')],
+    ['an uppercase closing tag', (body: string) => body.replace('</p></details>', '</P></DETAILS>')],
+    ['a <sup> line that is not the migration note', (body: string) => body.replace(/<sup>[^\n]*<\/sup>/, '<sup>Diagnosis: the group is dropped</sup>')]
+  ])('keeps the whole body for a BPO-style table followed by %s', async (_label, change) => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const diagnosis = 'Real diagnosis: parse_args drops the second group.';
+    const changed = change(fixture.body);
+    const body = changed.includes('</P></DETAILS>') ? `${changed}\n${diagnosis}\n` : changed.replace('GitHub fields:', `${diagnosis}\n\nGitHub fields:`);
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).toContain(diagnosis);
+  });
+
+  it('keeps the text after the migration block verbatim, indentation included', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const body = fixture.body.replace('</p></details>', '</p></details>    parser.parse_args()  ');
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Migrated', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/python/cpython/issues/55193');
+    expect(res.content?.text).toContain('    parser.parse_args()  ');
+    expect(res.content?.text).not.toContain('BPO |');
+  });
+
   it('returns a BPO-style body unchanged when no details block follows, and does it quickly', async () => {
     const body = `BPO | [1](https://bugs.python.org/issue1)\n--- | :---\n${' \n'.repeat(50_000)}Diagnosis without a details block.\n`;
     const fetchImpl = vi.fn()
