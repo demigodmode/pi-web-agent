@@ -124,7 +124,7 @@ describe('Context through native HTTP', () => {
     expect(result).toMatchObject({ status: 'error', results: [], error: { code: 'BAD_RESPONSE' } });
     safe(result);
   });
-  it.each([[400, 'bad_request'], [401, 'auth_failed'], [402, 'quota_exhausted'], [403, 'blocked'], [408, 'transient'], [429, 'rate_limited'], [500, 'transient']])('preserves safe HTTP %s classification', async (status, kind) => {
+  it.each([[400, 'bad_request'], [401, 'auth_failed'], [402, 'quota_exhausted'], [403, 'auth_failed'], [408, 'transient'], [429, 'rate_limited'], [500, 'transient']])('preserves safe HTTP %s classification', async (status, kind) => {
     mode = `http-${status}`;
     const result = await provider()({ query: 'query' });
     expect(result).toMatchObject({ status: 'error', error: { message: `Context search request failed: HTTP ${status}`, failure: { kind, httpStatus: status } } });
