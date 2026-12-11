@@ -17,6 +17,7 @@ The format is intentionally simple and release-oriented.
 - A configured browser path that doesn't exist is now reported when a search result needs the browser, not only for pasted links (#123).
 - Queries in Japanese, Chinese and other scripts written without spaces now find relevant sections and answer passages (#141).
 - Markdown front matter no longer shows up as a page's title or as a finding in `web_explore` (#144).
+- Reddit pages fail right away with "Reddit blocks automated reads, so this page can't be read." instead of launching a browser to get a 403. Reddit results from search are listed but not opened (#149).
 
 ### Breaking
 - None.
