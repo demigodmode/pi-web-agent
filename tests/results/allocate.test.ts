@@ -430,10 +430,10 @@ describe('allocateResult', () => {
     expect(result.evidence.find((source) => source.id === 'S1')?.safety?.markedParagraphs).toEqual([clipped]);
   });
 
-  it('allocates the opening of a versioned docs URL instead of one stray number match', () => {
+  it.each(['https://vitest.dev/3/guide', 'HTTPS://vitest.dev/3/guide'])('allocates the opening of a versioned docs URL (%s) instead of one stray number match', (url) => {
     const text = 'Welcome to the project.\n\nVersion 3 adds streaming support for large files.\n\nMore background about the team.';
     const result = allocateResult(input([
-      { ...ordinary('S1', text), ranked: rankEvidencePassages(text, 'https://vitest.dev/3/guide') }
+      { ...ordinary('S1', text), ranked: rankEvidencePassages(text, url) }
     ]));
     const excerpts = result.evidence[0]!.excerpts.map((excerpt) => excerpt.text);
     expect(excerpts[0]?.startsWith('Welcome to the project.')).toBe(true);

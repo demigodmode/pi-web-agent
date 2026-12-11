@@ -215,4 +215,41 @@ describe('selectEvidencePassages', () => {
     expect(ranked[0]?.text.startsWith('Welcome to the project.')).toBe(true);
     expect(ranked[0]?.text).toContain('More background about the team.');
   });
+
+  it('keeps a matching chunk of a long mixed paragraph instead of dropping the whole paragraph as boilerplate', () => {
+    const long = 'Cookies expire after thirty days and preferences reset. ' + 'Session tokens rotate on each login. '.repeat(25)
+      + 'Preferences can be exported with the migration utility.';
+    const ranked = rankEvidencePassages([long, 'Contact support for details.'].join('\n\n'), 'migration utility');
+    expect(ranked[0]?.text).toContain('Preferences can be exported with the migration utility.');
+  });
+
+  it('follows consecutive headings down to the first body paragraph', () => {
+    const text = 'Intro one about setup.\n\nIntro two about the app.\n\n## Troubleshooting\n\n### Desktop\n\nRestart the app and clear the cache.';
+    const ranked = rankEvidencePassages(text, 'troubleshooting desktop');
+    expect(ranked[0]?.text).toContain('Restart the app and clear the cache.');
+    expect(ranked[0]?.text.startsWith('## Troubleshooting\n### Desktop\nRestart')).toBe(true);
+  });
+
+  it('attaches a word-bounded prefix of an oversized body under its heading', () => {
+    const body = 'Restore the backup and verify the files. '.repeat(23).trim();
+    const ranked = rankEvidencePassages(`## Recovery\n\n${body}`, 'recovery');
+    expect(ranked[0]?.text.startsWith('## Recovery\nRestore the backup')).toBe(true);
+    expect(ranked[0]?.text.length).toBeLessThanOrEqual(900);
+    const prose = ranked[0]!.text.slice('## Recovery\n'.length);
+    expect(body.startsWith(prose)).toBe(true);
+    expect(body[prose.length]).toBe(' ');
+  });
+
+  // Guard: this already holds, and the prefix rule must not start splitting a fence that fits whole.
+  it('keeps a fence that fits whole on its own separate from a heading that would not fit with it', () => {
+    const code = `~~~ts\n${'x'.repeat(883)}\n~~~`;
+    const ranked = rankEvidencePassages(`## Example configuration\n\n${code}`, 'configuration');
+    expect(ranked.some((candidate) => candidate.text === code)).toBe(true);
+  });
+
+  it('keeps the closing fence of a block of 500 emoji', () => {
+    const code = `\`\`\`\n${'😀'.repeat(500)}\n\`\`\``;
+    const excerpts = selectEvidencePassages(`${code}\n\nUnrelated closing paragraph.`, 'emoji').excerpts;
+    expect(excerpts.some((excerpt) => excerpt.includes(`${'😀'.repeat(500)}\n\`\`\``))).toBe(true);
+  });
 });

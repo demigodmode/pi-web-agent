@@ -92,7 +92,7 @@ function termsOf(text: string): Set<string> {
 }
 
 function stripUrls(text: string): string {
-  return text.replace(/https?:\/\/\S+/g, ' ');
+  return text.replace(/https?:\/\/\S+/gi, ' ');
 }
 
 function queryTokens(query: string): string[] {
@@ -133,30 +133,70 @@ function isLeadIn(paragraph: string): boolean {
   return codePointLength(paragraph) <= LEAD_IN_MAX_CHARS && !SENTENCE_END.test(paragraph.trim().replace(CLOSERS, ''));
 }
 
-// Boilerplate is judged on each original paragraph, before any context is added to it.
-// If every paragraph is boilerplate, they all stay, as before.
-function keptUnits(paragraphs: string[]): string[] {
-  const kept = paragraphs.filter((paragraph) => hasFence(paragraph) || !isBoilerplate(paragraph));
-  return kept.length ? kept : paragraphs;
+// Oversized prose is cut into passage-sized chunks first, so boilerplate is judged on each chunk
+// rather than on a whole paragraph. A fence stays whole, and is cut later only if it is too long.
+function evidenceUnits(text: string): string[] {
+  return splitEvidenceParagraphs(text).flatMap((paragraph) => (hasFence(paragraph) ? [paragraph] : splitLongCandidate(paragraph)));
 }
 
+// Boilerplate is judged on each unit before any context is added to it.
+// If every unit is boilerplate, they all stay, as before.
+function keptUnits(units: string[]): string[] {
+  const kept = units.filter((unit) => hasFence(unit) || !isBoilerplate(unit));
+  return kept.length ? kept : units;
+}
+
+// Consecutive headings above a body are shown with it. A body with several headings above it
+// gets all of them. A body that doesn't fit is cut to a word-bounded prefix, but a fence is not.
+const MIN_PREFIX_CHARS = 200;
+
+function wordPrefix(text: string, room: number): string {
+  const head = Array.from(text).slice(0, room).join('');
+  const lastSpace = head.search(/\s\S*$/);
+  return (lastSpace > 0 ? head.slice(0, lastSpace) : head).trimEnd();
+}
+
+type Context = { text: string; prefixed: boolean };
+
 // Heading context is attached after scoring, so a heading never adds terms to its body.
-// A heading takes the paragraph after it, a body takes the heading before it. The result
-// must fit the cap, or the context is dropped, so a fence is never split to make room.
-function withContext(units: string[], index: number): string {
+// A heading takes the headings and first body paragraph after it, a body takes the headings
+// before it. Returns undefined when there is nothing to add.
+function withContext(units: string[], index: number): Context | undefined {
   const unit = units[index]!;
-  const before = index > 0 && !isLeadIn(unit) && isLeadIn(units[index - 1]!) ? units[index - 1]! : undefined;
-  const after = isLeadIn(unit) && index + 1 < units.length ? units[index + 1]! : undefined;
-  const attached = [before, unit, after].filter((part): part is string => part !== undefined).join('\n');
-  return codePointLength(attached) <= MAX_PASSAGE_CHARS ? attached : unit;
+  let headers: string[];
+  let body: string | undefined;
+  if (isLeadIn(unit)) {
+    let next = index;
+    while (next < units.length && isLeadIn(units[next]!)) next++;
+    headers = units.slice(index, next);
+    body = units[next];
+  } else {
+    headers = [];
+    for (let i = index - 1; i >= 0 && isLeadIn(units[i]!); i--) headers.unshift(units[i]!);
+    if (!headers.length) return undefined;
+    body = unit;
+  }
+  if (body === undefined) return headers.length > 1 ? { text: headers.join('\n'), prefixed: false } : undefined;
+  const whole = [...headers, body].join('\n');
+  if (codePointLength(whole) <= MAX_PASSAGE_CHARS) return { text: whole, prefixed: false };
+  if (hasFence(body)) return undefined;
+  const headerText = headers.join('\n');
+  const room = MAX_PASSAGE_CHARS - codePointLength(headerText) - 1;
+  if (room < MIN_PREFIX_CHARS) return undefined;
+  return { text: `${headerText}\n${wordPrefix(body, room)}`, prefixed: true };
 }
 
 type Passage = { text: string; score: number; codeBlock: boolean };
 
 function passagesOf(units: string[], scoreOf: (text: string) => number): Passage[] {
   return units.flatMap((unit, index) => {
-    const body = withContext(units, index);
-    if (body !== unit) return [{ text: body, score: scoreOf(unit), codeBlock: hasFence(body) }];
+    const context = withContext(units, index);
+    if (context && context.text !== unit) {
+      const passages = [{ text: context.text, score: scoreOf(unit), codeBlock: hasFence(context.text) }];
+      // A cut body is also offered whole, so its tail is not lost to the prefix.
+      if (context.prefixed) passages.push({ text: unit, score: scoreOf(unit), codeBlock: false });
+      return passages;
+    }
     return splitLongCandidate(unit).map((chunk) => ({ text: chunk, score: scoreOf(chunk), codeBlock: hasFence(unit) }));
   });
 }
@@ -206,7 +246,7 @@ export function rankEvidencePassages(text: string, query: string): PassageCandid
     const properNameBonus = [...properNames].filter((name) => new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(chunk)).length;
     return overlap + numericBonus + properNameBonus;
   };
-  const units = keptUnits(splitEvidenceParagraphs(text));
+  const units = keptUnits(evidenceUnits(text));
   let passages = passagesOf(units, scoreOf);
   if (passages.every((passage) => passage.score === 0)) passages = packedPassages(units, scoreOf);
   return withoutRepeats(passages)
@@ -216,7 +256,7 @@ export function rankEvidencePassages(text: string, query: string): PassageCandid
 
 export function selectEvidencePassages(text: string, query: string) {
   const paragraphs = splitEvidenceParagraphs(text);
-  const units = keptUnits(paragraphs);
+  const units = keptUnits(evidenceUnits(text));
   const terms = termsOf(stripUrls(query));
   const scoreOf = (chunk: string) => {
     const chunkTerms = termsOf(chunk);
@@ -228,9 +268,9 @@ export function selectEvidencePassages(text: string, query: string) {
     .map((passage, index) => ({ ...passage, index }))
     .sort((a, b) => b.score - a.score || a.index - b.index);
   const selected = ranked.slice(0, MAX_PASSAGES).sort((a, b) => a.index - b.index);
-  const excerpts = selected.map(({ text: part }) => part.slice(0, MAX_PASSAGE_CHARS));
+  const excerpts = selected.map(({ text: part }) => part);
   return {
     excerpts,
-    truncated: ranked.length > MAX_PASSAGES || paragraphs.some((part) => part.length > MAX_PASSAGE_CHARS)
+    truncated: ranked.length > MAX_PASSAGES || paragraphs.some((part) => codePointLength(part) > MAX_PASSAGE_CHARS)
   };
 }
