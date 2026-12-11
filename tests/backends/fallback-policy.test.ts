@@ -226,6 +226,24 @@ describe('withFetchPolicy', () => {
     expect(x.health.get('firecrawl').state).toBe('available');
   });
 
+  it('does not disable Firecrawl fetch when Firecrawl refuses a page with a 403', async () => {
+    const x = deps();
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ success: false, error: 'This website is no longer supported.' }), {
+      status: 403,
+      headers: { 'content-type': 'application/json' }
+    }));
+    const firecrawl = createFirecrawlFetcher({ baseUrl: 'https://firecrawl.test', fetchImpl: fetchImpl as typeof fetch });
+    const primary = vi.fn(({ url, query, signal }: { url: string; query?: string; signal?: AbortSignal }) => firecrawl(url, query, signal));
+    const fetchPage = withFetchPolicy(primary, undefined, x);
+
+    const refused = await fetchPage({ url: 'https://refused.test/' });
+    expect(refused).toMatchObject({ status: 'error', error: { failure: { kind: 'blocked', httpStatus: 403 } } });
+    expect(x.health.get('firecrawl').state).toBe('available');
+
+    await fetchPage({ url: 'https://next.test/' });
+    expect(primary).toHaveBeenCalledTimes(2);
+  });
+
   it('never falls back on bad_request or terminal failures', async () => {
     for (const kind of ['bad_request', 'config_global', 'guard_refused'] as const) {
       const x = deps();
