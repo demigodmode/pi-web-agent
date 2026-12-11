@@ -156,7 +156,7 @@ function wordPrefix(text: string, room: number): string {
   return (lastSpace > 0 ? head.slice(0, lastSpace) : head).trimEnd();
 }
 
-type Context = { text: string; prefixed: boolean };
+type Context = { text: string; prefixed: boolean; keptBody?: string };
 
 // Heading context is attached after scoring, so a heading never adds terms to its body.
 // A heading takes the headings and first body paragraph after it, a body takes the headings
@@ -183,7 +183,8 @@ function withContext(units: string[], index: number): Context | undefined {
   const headerText = headers.join('\n');
   const room = MAX_PASSAGE_CHARS - codePointLength(headerText) - 1;
   if (room < MIN_PREFIX_CHARS) return undefined;
-  return { text: `${headerText}\n${wordPrefix(body, room)}`, prefixed: true };
+  const keptBody = wordPrefix(body, room);
+  return { text: `${headerText}\n${keptBody}`, prefixed: true, keptBody };
 }
 
 type Passage = { text: string; score: number; codeBlock: boolean };
@@ -192,9 +193,14 @@ function passagesOf(units: string[], scoreOf: (text: string) => number): Passage
   return units.flatMap((unit, index) => {
     const context = withContext(units, index);
     if (context && context.text !== unit) {
-      const passages = [{ text: context.text, score: scoreOf(unit), codeBlock: hasFence(context.text) }];
-      // A cut body is also offered whole, so its tail is not lost to the prefix.
-      if (context.prefixed) passages.push({ text: unit, score: scoreOf(unit), codeBlock: false });
+      // A cut body only scores on what the prefix kept, and loses ties to text that wasn't cut,
+      // since the cut may have dropped the answer. A matched heading keeps its own score.
+      const score = context.prefixed && !isLeadIn(unit) ? Math.max(0, scoreOf(context.keptBody ?? '') - 0.5) : scoreOf(unit);
+      const passages: Passage[] = [{ text: context.text, score, codeBlock: hasFence(context.text) }];
+      // A cut body is also offered in passage-sized chunks, each scored on its own text, so its tail is not lost.
+      if (context.prefixed && !isLeadIn(unit)) {
+        passages.push(...splitLongCandidate(unit).map((chunk) => ({ text: chunk, score: scoreOf(chunk), codeBlock: false })));
+      }
       return passages;
     }
     return splitLongCandidate(unit).map((chunk) => ({ text: chunk, score: scoreOf(chunk), codeBlock: hasFence(unit) }));
