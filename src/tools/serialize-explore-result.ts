@@ -18,14 +18,14 @@ function errorLine(result: WebExploreResponse): string {
 }
 
 // Model-only: the terminal already shows the Reddit notices, so this line is not repeated there (#149).
-// One line whatever the mix: a refused read (required or discretionary) or skipped search hits.
+// One line whatever the mix. Only a pasted (required) source that Reddit refused gets the paste-the-thread wording;
+// discretionary reads that were refused and skipped search hits get the skipped-results wording.
 function redditBlockGuidance(result: WebExploreResponse): string | undefined {
-  const blockedPage = (result.requiredSourceFailures ?? []).some((failure) => failure.failure?.kind === 'site_blocks_automation')
-    || (result.metadata?.siteBlockedReads ?? 0) > 0;
-  if (blockedPage) {
+  const pastedBlocked = (result.requiredSourceFailures ?? []).some((failure) => failure.failure?.kind === 'site_blocks_automation');
+  if (pastedBlocked) {
     return "Don't try to get around the Reddit block: no old.reddit .json URLs, mirrors, archives, or shell fetches. Tell the user it can't be read and ask them to paste the thread text.";
   }
-  if (result.skippedRedditResults) {
+  if ((result.metadata?.siteBlockedReads ?? 0) > 0 || result.skippedRedditResults) {
     return "Don't try other ways to fetch the skipped results. Use any sources you actually read. If the answer needs the Reddit content, ask the user to paste it.";
   }
   return undefined;
