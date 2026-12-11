@@ -1,3 +1,4 @@
+import type { ToolError } from '../types.js';
 import { type NetworkGuard } from './network-guard.js';
 
 export const MAX_REDIRECTS = 5;
@@ -37,7 +38,19 @@ function assertHttpProtocol(url: string): void {
  * Follows redirects itself so every hop gets checked. A check on the first URL
  * alone is worthless: a public page can 302 to http://169.254.169.254/.
  */
-export function createGuardedFetch(baseFetch: typeof fetch, guard: NetworkGuard): typeof fetch {
+/** A URL the caller refuses (a site that blocks automated reads, #149). Thrown before any request to it. */
+export class RefusedUrlError extends Error {
+  override name = 'RefusedUrlError';
+  constructor(readonly url: string, readonly refusal: ToolError) {
+    super(refusal.message);
+  }
+}
+
+export function createGuardedFetch(
+  baseFetch: typeof fetch,
+  guard: NetworkGuard,
+  options: { refuse?: (url: string) => ToolError | undefined } = {}
+): typeof fetch {
   return (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     let currentInit: RequestInit = { ...init };
 
@@ -60,6 +73,8 @@ export function createGuardedFetch(baseFetch: typeof fetch, guard: NetworkGuard)
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       // A redirect chain can outlive a cancel; stop before the next hop.
       currentInit.signal?.throwIfAborted();
+      const refusal = options.refuse?.(url);
+      if (refusal) throw new RefusedUrlError(url, refusal);
       assertHttpProtocol(url);
       await guard.assertUrlAllowed(url);
       const response = await baseFetch(url, { ...currentInit, redirect: 'manual' });

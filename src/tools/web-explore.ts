@@ -63,6 +63,7 @@ type ExploreResult = {
   searchUnavailable?: WebExploreResponse['searchUnavailable'];
   browserUnavailable?: WebExploreResponse['browserUnavailable'];
   searchFailures?: WebExploreResponse['searchFailures'];
+  skippedRedditResults?: number;
 };
 type ExploreRunner = (input: ExploreInput) => Promise<ExploreResult>;
 
@@ -137,7 +138,8 @@ export function createWebExploreTool({
         requiredSourceFailures: result.requiredSourceFailures ?? result.metadata?.requiredSourceFailures,
         ...(result.searchUnavailable ? { searchUnavailable: result.searchUnavailable } : {}),
         ...(result.browserUnavailable ? { browserUnavailable: result.browserUnavailable } : {}),
-        ...(result.searchFailures ? { searchFailures: result.searchFailures } : {})
+        ...(result.searchFailures ? { searchFailures: result.searchFailures } : {}),
+        ...(result.skippedRedditResults ? { skippedRedditResults: result.skippedRedditResults } : {})
       };
       return allocatePublicResponse(base, publicEvidence, normalizedQuery, required.length, results, modelContext);
     }
@@ -178,7 +180,8 @@ export function createWebExploreTool({
       requiredSourceFailures: result.requiredSourceFailures ?? result.metadata?.requiredSourceFailures,
       ...(result.searchUnavailable ? { searchUnavailable: result.searchUnavailable } : {}),
       ...(result.browserUnavailable ? { browserUnavailable: result.browserUnavailable } : {}),
-      ...(result.searchFailures ? { searchFailures: result.searchFailures } : {})
+      ...(result.searchFailures ? { searchFailures: result.searchFailures } : {}),
+      ...(result.skippedRedditResults ? { skippedRedditResults: result.skippedRedditResults } : {})
     };
 
     return allocatePublicResponse(shaped, publicEvidence, normalizedQuery, required.length, results, modelContext);

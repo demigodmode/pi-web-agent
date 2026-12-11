@@ -42,7 +42,9 @@ export type FailureKind =
   | 'bad_response'
   | 'bad_request'
   | 'config_global'
-  | 'guard_refused';
+  | 'guard_refused'
+  /** The site refuses automated reads by policy (Reddit #149). Never escalates, never falls back. */
+  | 'site_blocks_automation';
 
 export type FailureInfo = {
   kind: FailureKind;
@@ -210,6 +212,8 @@ export type WebExploreResponse = {
   /** A discretionary headless read hit a configured browser path that does not exist. */
   browserUnavailable?: { message: string };
   searchFailures?: SearchFailure[];
+  /** Reddit search hits web_explore left unread, because Reddit blocks automated reads (#149). */
+  skippedRedditResults?: number;
   requiredSourceFailures?: Array<{
     url: string;
     code: string;

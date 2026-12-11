@@ -4,7 +4,7 @@ import { selectRelevantContent } from '../extract/section-selector.js';
 import { detectAgentDirectedParagraphs, finalUrlAgentFileNote } from '../safety/agent-directed.js';
 import { hasBotCheckContent } from '../extract/bot-check.js';
 import { isMarkdownName, splitFrontMatter } from '../extract/front-matter.js';
-import { RedirectError } from './guarded-fetch.js';
+import { RedirectError, RefusedUrlError } from './guarded-fetch.js';
 import { findGuardError } from './network-guard.js';
 import { targetStatusFailure, targetStatusMayNeedHeadless, targetStatusMessage } from './target-status.js';
 import { PAGE_FETCH_TIMEOUT_MS, abortError, requestSignal, throwIfAborted } from '../abort.js';
@@ -231,6 +231,9 @@ export function createHttpFetcher({
       response = await fetchImpl(url, { signal: requestAbort });
     } catch (error) {
       if (signal?.aborted) throw abortError();
+      if (error instanceof RefusedUrlError) {
+        return { status: 'error', url, metadata: { method: 'http', cacheHit: false }, error: error.refusal };
+      }
       const blocked = findGuardError(error);
       if (blocked) {
         return {
