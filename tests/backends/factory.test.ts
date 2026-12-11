@@ -1371,6 +1371,21 @@ describe('backend factory private address guard', () => {
       expect(requested).toEqual(['https://example.com/short']);
     });
   });
+  it('refuses a PDF link that redirects to Reddit without requesting Reddit (#149)', async () => {
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requested.push(url);
+      return new Response(null, { status: 302, headers: { location: 'https://www.reddit.com/r/selfhosted/comments/abc/dash/' } });
+    }));
+    const backends = createBackendSet(DEFAULT_BACKEND_CONFIG, offlineNetworkDeps());
+
+    const result = await backends.fetchPage({ url: 'https://example.com/report.pdf' });
+
+    expect(result.error).toMatchObject({ code: 'SITE_BLOCKS_AUTOMATION', message: "Reddit blocks automated reads, so this page can't be read." });
+    expect(requested).toEqual(['https://example.com/report.pdf']);
+  });
+
   it('never hands a private url to Firecrawl or its http fallback', async () => {
     const firecrawlFetch = vi.fn();
     const backends = createBackendSet(

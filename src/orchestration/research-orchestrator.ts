@@ -27,7 +27,7 @@ import { createResearchRunBudget, type ResearchBudgetReason, type ResearchBudget
 import type { ResearchProgress } from './progress.js';
 import { createPresentationStats, type PresentationStats } from './presentation-stats.js';
 import { buildCallerContext, collectTaskPlanningGaps } from './caller-context.js';
-import { redactUrlForDisplay } from './url.js';
+import { canonicalizeUrl, redactUrlForDisplay } from './url.js';
 
 const DEFAULT_MAX_PASSES = 3;
 const DEFAULT_MAX_FETCHES_PER_PASS = 4;
@@ -277,6 +277,7 @@ export function createResearchOrchestrator({
       budget?: import('./run-budget.js').ResearchRunBudget;
       onProgress?: (event: ResearchProgress) => void;
       onPartial?: (result: ResearchWorkerResult) => void;
+      onSkippedReddit?: (urls: string[]) => void;
       presentationStats?: ReturnType<typeof createPresentationStats>;
     }) => Promise<ResearchWorkerResult>;
   };
@@ -286,9 +287,12 @@ export function createResearchOrchestrator({
   researchRepo?: (input: RepoResearchInput) => Promise<RepoResearchResult>;
 }) {
   const pending = new Set<Promise<unknown>>();
-  const track = (promise: Promise<unknown>) => {
-    pending.add(promise);
-    void promise.finally(() => pending.delete(promise)).catch(() => undefined);
+  // Whatever is tracked settles into a promise that never rejects, so a throwing or non-promise
+  // value (a mocked headless fetch returning nothing) can't keep the drain loop spinning (#149).
+  const track = (work: unknown) => {
+    const settled = Promise.resolve(work).then(() => undefined, () => undefined);
+    pending.add(settled);
+    void settled.then(() => { pending.delete(settled); });
   };
 
   return {
@@ -682,7 +686,9 @@ export function createResearchOrchestrator({
             budget,
             presentationStats,
             onProgress,
-            onPartial: (partial) => { partialWorkerPass = partial; }
+            onPartial: (partial) => { partialWorkerPass = partial; },
+            // Same key as search's own dedupe, so one thread with tracking parameters counts once.
+            onSkippedReddit: (urls) => { for (const url of urls) skippedRedditUrls.add(canonicalizeUrl(url) ?? url); }
           });
           // A search counts once the worker claimed it, even when that worker call then throws.
           const pass = await budget.wait(workerWork).finally(() => {
@@ -720,7 +726,6 @@ export function createResearchOrchestrator({
           allLowValueOutcomes.push(...pass.lowValueOutcomes);
           if (pass.suggestedHeadlessUrl) suggestedHeadlessUrls.push(pass.suggestedHeadlessUrl);
           if (pass.searchUnavailable) recordSearchUnavailable(pass.searchUnavailable);
-          for (const url of pass.skippedRedditUrls ?? []) skippedRedditUrls.add(url);
           // Every provider in the chain needs a fix first, so the remaining planned queries would fail the same way.
           if (pass.searchUnavailableOnly) {
             const ranked = rankEvidence(allEvidence.filter((item) => item.sourceKind !== 'package-page'));

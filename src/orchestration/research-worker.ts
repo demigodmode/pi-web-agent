@@ -99,6 +99,7 @@ export function createResearchWorker({
       budget,
       onProgress,
       onPartial,
+      onSkippedReddit,
       presentationStats
     }: {
       query: string;
@@ -108,6 +109,8 @@ export function createResearchWorker({
       budget?: ResearchRunBudget;
       onProgress?: (event: ResearchProgress) => void;
       onPartial?: (result: ResearchWorkerResult) => void;
+      /** Reddit hits this pass leaves unread, reported as soon as candidates are chosen (#149). */
+      onSkippedReddit?: (urls: string[]) => void;
       presentationStats?: PresentationStatsCollector;
     }): Promise<ResearchWorkerResult> {
       const activeSignal = budget?.signal ?? signal;
@@ -218,6 +221,7 @@ export function createResearchWorker({
         maxCandidates: maxFetches
       });
       const skippedRedditUrls = [...new Set(searchResult.results.map((result) => result.url).filter(isRedditUrl))];
+      if (skippedRedditUrls.length) onSkippedReddit?.(skippedRedditUrls);
 
       const outcomes: Array<WebFetchResponse | Error | undefined> = new Array(candidates.length);
       const parsedEvidenceByCandidate = new Map<number, ResearchEvidence | null>();
@@ -272,8 +276,7 @@ export function createResearchWorker({
           fanoutSkipped,
           searchCoveragePartial,
           searchAttempts,
-          fetchAttempts,
-          skippedRedditUrls
+          fetchAttempts
         };
       };
       const started = new Set<number>();

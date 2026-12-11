@@ -291,9 +291,8 @@ export function createBackendSet(
   const modelFetch: typeof fetch | GuardProxyFetch = deps.createModelFetch
     ? deps.createModelFetch(networkGuard)
     : createGuardProxyFetch(getGuardProxy);
-  const targetFetch = createGuardedFetch(modelFetch, networkGuard);
-  // Plain-HTTP page reads also refuse a redirect into Reddit before requesting it (#149).
-  const pageFetch = createGuardedFetch(modelFetch, networkGuard, { refuse: (url) => (isRedditUrl(url) ? redditBlockedError() : undefined) });
+  // Every model-chosen request (pages, readers) refuses a hop into Reddit before it is sent (#149).
+  const targetFetch = createGuardedFetch(modelFetch, networkGuard, { refuse: (url) => (isRedditUrl(url) ? redditBlockedError() : undefined) });
 
   let closing: Promise<void> | undefined;
   const close = () =>
@@ -400,7 +399,7 @@ export function createBackendSet(
     search = chainSearch([search, guarded('tavily', createTavilySearch({ keyless: true, fetchImpl }), 'tavily-keyless')], policyDeps);
   }
 
-  const httpFetcher = createHttpFetcher({ fetchImpl: pageFetch });
+  const httpFetcher = createHttpFetcher({ fetchImpl: targetFetch });
   const httpFetch = createHttpFetch({ fetchPage: ({ url, query, signal }) => httpFetcher(url, query, signal) });
   const firecrawlFetcher = config.fetch.baseUrl
     ? createFirecrawlFetch({
