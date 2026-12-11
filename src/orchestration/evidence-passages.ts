@@ -119,13 +119,40 @@ function isBoilerplate(text: string): boolean {
   return markers.filter((marker) => marker.test(text)).length >= 2;
 }
 
+// A heading or one-line label means nothing alone, so it travels with the paragraph after it.
+const LEAD_IN_MAX_CHARS = 80;
+const ATX_HEADING = /^\s{0,3}#{1,6}\s/;
+
+// Short lines without sentence punctuation are headings in HTML text, which has no markup left.
+function isLeadIn(paragraph: string): boolean {
+  if (isCodeBlock(paragraph) || paragraph.includes('\n')) return false;
+  if (ATX_HEADING.test(paragraph)) return true;
+  return Array.from(paragraph).length <= LEAD_IN_MAX_CHARS && !/[.!?;:。！？；：…]$/.test(paragraph.trim());
+}
+
+function attachLeadIns(paragraphs: string[]): string[] {
+  const attached: string[] = [];
+  let pending: string[] = [];
+  for (const paragraph of paragraphs) {
+    if (isLeadIn(paragraph)) {
+      pending.push(paragraph);
+      continue;
+    }
+    attached.push([...pending, paragraph].join('\n'));
+    pending = [];
+  }
+  if (pending.length) attached.push(pending.join('\n'));
+  return attached;
+}
+
 export function rankEvidencePassages(text: string, query: string): PassageCandidate[] {
   const tokens = queryTokens(query);
   const terms = new Set(tokens.map((token) => token.toLowerCase()));
   const numbers = numericTokens(query);
   const properNames = new Set(tokens.filter((token) => /^\p{Lu}/u.test(token) && Array.from(token).length >= 3));
-  const candidates = splitEvidenceParagraphs(text).flatMap((paragraph) => {
-    const codeBlock = isCodeBlock(paragraph);
+  const candidates = attachLeadIns(splitEvidenceParagraphs(text)).flatMap((paragraph) => {
+    // A heading can now lead into a fence, so look for the fence on any line.
+    const codeBlock = /^\s*(?:`{3,}|~{3,})/m.test(paragraph);
     return splitLongCandidate(paragraph).map((chunk) => {
       const chunkTerms = termsOf(chunk);
       const overlap = [...terms].filter((term) => chunkTerms.has(term)).length;
@@ -141,7 +168,7 @@ export function rankEvidencePassages(text: string, query: string): PassageCandid
 
 export function selectEvidencePassages(text: string, query: string) {
   const paragraphs = splitEvidenceParagraphs(text);
-  const parts = paragraphs.flatMap(splitLongPart);
+  const parts = attachLeadIns(paragraphs).flatMap(splitLongPart);
   const terms = termsOf(query.replace(/https?:\/\/\S+/g, ''));
   const ranked = parts.map((part, index) => {
     const partTerms = termsOf(part);

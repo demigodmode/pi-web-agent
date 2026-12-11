@@ -113,4 +113,26 @@ describe('selectEvidencePassages', () => {
     expect(splitEvidenceParagraphs(`Before.\n\n${code}\n\nAfter.`)).toEqual(['Before.', code, 'After.']);
     expect(rankEvidencePassages(code, 'markdown')[0]).toMatchObject({ text: code, codeBlock: true });
   });
+
+  it('keeps a heading with the paragraph under it as one excerpt', () => {
+    const text = '## Install\n\nRun `npm install @vitest/coverage-v8` in the project.\n\nUnrelated history of the project and its maintainers over many years.';
+    const result = selectEvidencePassages(text, 'install coverage');
+    expect(result.excerpts).toContain('## Install\nRun `npm install @vitest/coverage-v8` in the project.');
+    expect(result.excerpts.some((excerpt) => excerpt === '## Install')).toBe(false);
+    expect(rankEvidencePassages(text, 'install coverage')[0]?.text).toBe('## Install\nRun `npm install @vitest/coverage-v8` in the project.');
+  });
+
+  it('picks the body under a matching heading when a query names it', () => {
+    const filler = 'General project background that is not about billing. '.repeat(8);
+    const text = `# Guide\n\n${filler}\n\n## Refund policy\n\nRefunds are issued within 14 days of purchase.\n\n${filler}`;
+    const ranked = rankEvidencePassages(text, 'refund policy');
+    expect(ranked[0]?.text).toBe('## Refund policy\nRefunds are issued within 14 days of purchase.');
+    expect(selectEvidencePassages(text, 'refund policy').excerpts).toContain('## Refund policy\nRefunds are issued within 14 days of purchase.');
+  });
+
+  it('keeps a fence intact when a heading leads into it', () => {
+    const code = '```ts\nexport default defineConfig({ test: {} })\n```';
+    const ranked = rankEvidencePassages(`## Config\n\n${code}`, 'config');
+    expect(ranked[0]).toMatchObject({ text: `## Config\n${code}`, codeBlock: true });
+  });
 });

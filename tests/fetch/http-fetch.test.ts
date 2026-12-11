@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { createGuardedFetch } from '../../src/fetch/guarded-fetch.js';
 import { createHttpFetcher } from '../../src/fetch/http-fetch.js';
+import { selectEvidencePassages } from '../../src/orchestration/evidence-passages.js';
 import { BlockedAddressError, createNetworkGuard } from '../../src/fetch/network-guard.js';
 import { fakeLookup } from './fake-lookup.js';
 
@@ -311,6 +313,38 @@ describe('http fetch plain text and markdown', () => {
     expect(result.content?.text).toContain('Refunds are issued within 14 days');
     expect(result.content?.text.length).toBeLessThanOrEqual(4000);
     expect(result.metadata).toMatchObject({ selectionOmitted: true, truncated: true, retrievalCut: false });
+  });
+
+  it('keeps headings with their body for a pasted markdown docs link', async () => {
+    const docsUrl = 'https://vitest.dev/guide/coverage.md';
+    const page = readFileSync(new URL('../fixtures/markdown/vitest-coverage.md', import.meta.url), 'utf8');
+    const response = textResponse(page, 'text/markdown; charset=utf-8', docsUrl);
+    // web_explore passes the URL itself as the query for a URL-only read.
+    const result = await createHttpFetcher({ fetchImpl: vi.fn().mockResolvedValue(response) })(docsUrl, docsUrl);
+    const excerpts = selectEvidencePassages(result.content?.text ?? '', docsUrl).excerpts;
+    const joined = excerpts.join('\n\n');
+
+    expect(result.status).toBe('ok');
+    expect(excerpts.length).toBeGreaterThan(0);
+    expect(excerpts.length).toBeLessThanOrEqual(3);
+    expect(excerpts.every((excerpt) => excerpt.length <= 900)).toBe(true);
+    expect(excerpts.some((excerpt) => excerpt === 'Coverage' || excerpt === 'Coverage Providers')).toBe(false);
+    expect(joined).toContain('Coverage\nVitest supports Native code coverage');
+    expect(joined).toContain('Coverage Providers\nBoth `v8` and `istanbul` support are optional.');
+  });
+
+  it('keeps the no-match HTML text for a URL-only read unchanged', async () => {
+    const html = '<html><head><title>Guide</title></head><body><main><h1>Coverage</h1><p>Vitest supports coverage via v8 and istanbul.</p><h2>Providers</h2><p>Select with the provider option.</p></main></body></html>';
+    const response = textResponse(html, 'text/html', 'https://example.test/guide');
+    const result = await createHttpFetcher({ fetchImpl: vi.fn().mockResolvedValue(response) })('https://example.test/guide', 'https://example.test/guide');
+
+    expect(result.content?.title).toBe('Guide');
+    // Tiny HTML headings used to come back as bare one-word excerpts. They now stay with their text.
+    const excerpts = selectEvidencePassages(result.content?.text ?? '', 'https://example.test/guide').excerpts;
+    expect(excerpts.some((excerpt) => excerpt === 'Coverage' || excerpt === 'Providers')).toBe(false);
+    expect(excerpts.join('\n')).toContain('Select with the provider option.');
+    expect(result.content?.text).toBe('Coverage\n\nVitest supports coverage via v8 and istanbul.\n\nProviders\n\nSelect with the provider option.');
+    expect(result.metadata).toMatchObject({ contentType: 'text/html', selectionOmitted: false });
   });
 
   it('returns long plain text without a query capped at 4000 characters and marked truncated', async () => {
