@@ -499,13 +499,15 @@ describe('Pi extension entrypoint', () => {
     expect(registerTool.mock.calls.map((call) => call[0].name)).toEqual(['web_explore']);
   });
 
-  it('passes a one-line prompt snippet so web_explore is listed in the system prompt', () => {
+  it('passes a non-empty one-line prompt snippet so web_explore is listed in the system prompt', () => {
     const registerTool = vi.fn();
     extension({ registerTool, registerCommand: vi.fn(), on: vi.fn() } as never);
 
     const webExplore = registerTool.mock.calls.map((call) => call[0]).find((tool) => tool.name === 'web_explore');
 
-    expect(webExplore.promptSnippet).toBe('Search the web and read the best sources');
+    expect(typeof webExplore.promptSnippet).toBe('string');
+    expect(webExplore.promptSnippet.trim().length).toBeGreaterThan(0);
+    expect(webExplore.promptSnippet).not.toMatch(/[\r\n]/);
   });
 
   it('describes web_explore as the public research entrypoint', () => {

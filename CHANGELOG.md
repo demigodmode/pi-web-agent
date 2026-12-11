@@ -13,7 +13,7 @@ The format is intentionally simple and release-oriented.
 - None.
 
 ### Fixed
-- `web_explore` now shows up in the Available tools list of the system prompt, so the model knows it's there (#153).
+- `web_explore` now shows up in the tool list of pi's default system prompt (#153).
 
 ### Breaking
 - None.
