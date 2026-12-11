@@ -5,6 +5,7 @@ import { abortError, PAGE_FETCH_TIMEOUT_MS, raceAbort, requestSignal } from '../
 import { parseRetryAfter } from '../backends/failure.js';
 import { resolveGithubToken, type GithubToken } from '../repo/repo-auth.js';
 import { MAX_FLAGGED_PARAGRAPHS, agentFileNote, detectAgentDirectedParagraphs } from '../safety/agent-directed.js';
+import { isMarkdownName, splitFrontMatter } from '../extract/front-matter.js';
 import type { SourceSafety } from '../safety/types.js';
 
 const TOKEN_CACHE_MS = 60_000;
@@ -166,7 +167,11 @@ export function createGithubReader({ fetchImpl = fetch, resolveToken = () => res
     const raw = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeSegment(ref)}/${encodedPath}`;
     const text = await getText(raw, signal, credential);
     const note = agentFileNote(path, 'repo-author');
-    return okResponse(url, `${owner}/${repo}/${path}`, text, false, {
+    const prose = splitFrontMatter(text, isMarkdownName(path) ? 'markdown' : 'text').prose;
+    if (!prose.trim()) {
+      return { status: 'unsupported', url, metadata: { method: 'github', cacheHit: false }, error: { code: 'EMPTY_BODY', message: 'The file has no text after its front matter.' } };
+    }
+    return okResponse(url, `${owner}/${repo}/${path}`, prose, false, {
       flaggedParagraphs: note ? [] : detectAgentDirectedParagraphs(text, 'markdown'), agentNotes: note ? [note] : []
     });
   }
@@ -205,11 +210,12 @@ export function createGithubReader({ fetchImpl = fetch, resolveToken = () => res
   }
 
   async function readRepoRoot(url: string, owner: string, repo: string, signal: AbortSignal, credential: GithubToken): Promise<WebFetchResponse> {
-    const readmeMeta = (await getJson<{ download_url?: string }>(`https://api.github.com/repos/${owner}/${repo}/readme`, signal, credential)).data;
-    const readme = readmeMeta.download_url ? await getText(readmeMeta.download_url, signal, credential) : '';
+    const readmeMeta = (await getJson<{ name?: string; download_url?: string }>(`https://api.github.com/repos/${owner}/${repo}/readme`, signal, credential)).data;
+    const rawReadme = readmeMeta.download_url ? await getText(readmeMeta.download_url, signal, credential) : '';
+    const readme = splitFrontMatter(rawReadme, isMarkdownName(readmeMeta.name ?? '') ? 'markdown' : 'text').prose;
     const tree = (await getJson<Array<{ name: string; type: string }>>(`https://api.github.com/repos/${owner}/${repo}/contents`, signal, credential)).data;
     const listing = tree.map((entry) => `${entry.type === 'dir' ? '[dir] ' : ''}${entry.name}`).join('\n');
-    return okResponse(url, `${owner}/${repo}`, `${readme}\n\nTop-level contents:\n${listing}`, false, { flaggedParagraphs: detectAgentDirectedParagraphs(readme, 'markdown'), agentNotes: [] });
+    return okResponse(url, `${owner}/${repo}`, `${readme}\n\nTop-level contents:\n${listing}`, false, { flaggedParagraphs: detectAgentDirectedParagraphs(rawReadme, 'markdown'), agentNotes: [] });
   }
 
   return {
