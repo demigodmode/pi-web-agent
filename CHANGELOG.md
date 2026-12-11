@@ -14,6 +14,7 @@ The format is intentionally simple and release-oriented.
 
 ### Fixed
 - `web_explore` now shows up in the tool list of pi's default system prompt (#153).
+- A configured browser path that doesn't exist is now reported when a search result needs the browser, not only for pasted links (#123).
 
 ### Breaking
 - None.

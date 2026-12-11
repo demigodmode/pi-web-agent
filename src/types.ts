@@ -207,6 +207,8 @@ export type WebExploreResponse = {
   }>;
   caveat?: string;
   searchUnavailable?: SearchUnavailable[];
+  /** A discretionary headless read hit a configured browser path that does not exist. */
+  browserUnavailable?: { message: string };
   searchFailures?: SearchFailure[];
   requiredSourceFailures?: Array<{
     url: string;

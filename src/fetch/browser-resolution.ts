@@ -205,13 +205,19 @@ function isSandboxedPath(path: string): boolean {
   return /^\/snap\/bin\//.test(path) || /\/flatpak\/exports\/bin\//.test(path);
 }
 
+// A path from config or env can carry escape codes or line breaks; the notice has to stay one line.
+function singleLinePath(path: string): string {
+  // Only control characters go; ordinary spaces stay so the message names the exact path that was checked.
+  return path.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, ' ');
+}
+
 function configuredNotFound(path: string, source: 'config' | 'env'): BrowserResolutionResult {
   const label = source === 'config' ? BROWSER_PATH_CONFIG_KEY : BROWSER_PATH_ENV;
   return {
     ok: false,
     error: {
       code: 'CONFIGURED_BROWSER_NOT_FOUND',
-      message: `Configured browser path was not found: ${path} (from ${label})`
+      message: `Configured browser path was not found: ${singleLinePath(path)} (from ${label})`
     }
   };
 }

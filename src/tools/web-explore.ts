@@ -40,6 +40,7 @@ function withRedactedUrls(response: WebExploreResponse): WebExploreResponse {
     ...(response.error ? { error: redactStrings(response.error) } : {}),
     ...(response.requiredSourceFailures ? { requiredSourceFailures: redactStrings(response.requiredSourceFailures) } : {}),
     ...(response.searchUnavailable ? { searchUnavailable: redactStrings(response.searchUnavailable) } : {}),
+    ...(response.browserUnavailable ? { browserUnavailable: redactStrings(response.browserUnavailable) } : {}),
     ...(response.searchFailures ? { searchFailures: redactStrings(response.searchFailures) } : {}),
     ...(response.metadata ? { metadata: redactStrings(response.metadata) } : {})
   };
@@ -60,6 +61,7 @@ type ExploreResult = {
   requiredSourceEvidence?: ResearchEvidence[];
   requiredSourceFailures?: NonNullable<WebExploreResponse['requiredSourceFailures']>;
   searchUnavailable?: WebExploreResponse['searchUnavailable'];
+  browserUnavailable?: WebExploreResponse['browserUnavailable'];
   searchFailures?: WebExploreResponse['searchFailures'];
 };
 type ExploreRunner = (input: ExploreInput) => Promise<ExploreResult>;
@@ -134,6 +136,7 @@ export function createWebExploreTool({
         metadata: result.metadata,
         requiredSourceFailures: result.requiredSourceFailures ?? result.metadata?.requiredSourceFailures,
         ...(result.searchUnavailable ? { searchUnavailable: result.searchUnavailable } : {}),
+        ...(result.browserUnavailable ? { browserUnavailable: result.browserUnavailable } : {}),
         ...(result.searchFailures ? { searchFailures: result.searchFailures } : {})
       };
       return allocatePublicResponse(base, publicEvidence, normalizedQuery, required.length, results, modelContext);
@@ -174,6 +177,7 @@ export function createWebExploreTool({
       metadata: result.metadata,
       requiredSourceFailures: result.requiredSourceFailures ?? result.metadata?.requiredSourceFailures,
       ...(result.searchUnavailable ? { searchUnavailable: result.searchUnavailable } : {}),
+      ...(result.browserUnavailable ? { browserUnavailable: result.browserUnavailable } : {}),
       ...(result.searchFailures ? { searchFailures: result.searchFailures } : {})
     };
 

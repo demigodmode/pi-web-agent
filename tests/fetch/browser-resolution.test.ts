@@ -475,6 +475,33 @@ describe('browser path precedence', () => {
     });
   });
 
+  it('keeps the missing configured path on one clean line when it holds control characters', async () => {
+    const result = await resolveBrowserExecutable({
+      configuredPath: '/opt/\x1b[31mmissing\x1b[0m/chrome\nFindings',
+      env: {},
+      platform: 'linux',
+      fileExists: filesystem(['/usr/bin/chromium'])
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toBe('Configured browser path was not found: /opt/missing/chrome Findings (from backends.headless.executablePath)');
+    expect(result.error.message).not.toMatch(/[\x00-\x1f\x7f]/);
+  });
+
+  it('keeps ordinary spaces in the missing path so it names the exact file', async () => {
+    const result = await resolveBrowserExecutable({
+      configuredPath: '/opt/Chrome  Beta/chrome',
+      env: {},
+      platform: 'linux',
+      fileExists: filesystem(['/usr/bin/chromium'])
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toBe('Configured browser path was not found: /opt/Chrome  Beta/chrome (from backends.headless.executablePath)');
+  });
+
   it('errors on a missing env path instead of falling back, and names the env var', async () => {
     const result = await resolveBrowserExecutable({
       env: { PI_WEB_AGENT_BROWSER_PATH: '/opt/missing/chrome' },
