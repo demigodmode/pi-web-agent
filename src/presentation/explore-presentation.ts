@@ -45,9 +45,20 @@ export function searchFailureNotices(result: Pick<WebExploreResponse, 'searchUna
   return [...new Set(lines)];
 }
 
-/** The search notices a result shows: unavailable providers, then failures when nothing usable came back. */
-export function searchNoticeLines(result: Pick<WebExploreResponse, 'searchUnavailable' | 'searchFailures' | 'findings' | 'sources'>, clean: (text: string) => string = (text) => text): string[] {
-  return [...searchUnavailableNotices(result, clean), ...searchFailureNotices(result, clean)];
+/**
+ * The configured browser path was missing on a discretionary read. A required link that hit the same error
+ * already says so in its own notice, so this one stays quiet then.
+ */
+export function browserUnavailableNotices(result: Pick<WebExploreResponse, 'browserUnavailable' | 'requiredSourceFailures'>, clean: (text: string) => string = (text) => text): string[] {
+  const message = result.browserUnavailable?.message;
+  if (!message) return [];
+  if (result.requiredSourceFailures?.some((failure) => failure.message.includes(message))) return [];
+  return [clean(`${endWithPeriod(message)} Pages that needed a browser were not read. Point the path at an installed Chromium or remove it, then run /web-agent doctor to check.`)];
+}
+
+/** The notice lines a result shows: a missing browser, unavailable providers, then failures when nothing usable came back. */
+export function searchNoticeLines(result: Pick<WebExploreResponse, 'browserUnavailable' | 'requiredSourceFailures' | 'searchUnavailable' | 'searchFailures' | 'findings' | 'sources'>, clean: (text: string) => string = (text) => text): string[] {
+  return [...browserUnavailableNotices(result, clean), ...searchUnavailableNotices(result, clean), ...searchFailureNotices(result, clean)];
 }
 
 function joinSourceIds(ids: readonly string[]): string {

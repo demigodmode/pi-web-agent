@@ -231,6 +231,7 @@ type ResearchOrchestratorResult = {
   requiredSourceEvidence: ResearchEvidence[];
   requiredSourceFailures: RequiredSourceFailure[];
   searchUnavailable?: SearchUnavailable[];
+  browserUnavailable?: { message: string };
   searchFailures?: SearchFailure[];
 };
 
@@ -333,6 +334,8 @@ export function createResearchOrchestrator({
       const requiredSourceFailures: RequiredSourceFailure[] = [];
       // Search backends that failed for a reason the user can fix, deduplicated across passes.
       const searchUnavailable: SearchUnavailable[] = [];
+      // The first configured-browser error from a discretionary headless read; one notice per run.
+      let browserUnavailable: string | undefined;
       // Provider error texts from failed searches. They are shown only when every search failed.
       let searchPassCount = 0;
       let failedSearchPassCount = 0;
@@ -371,6 +374,7 @@ export function createResearchOrchestrator({
           requiredSourceEvidence: [...requiredSourceEvidence],
           requiredSourceFailures: [...requiredSourceFailures],
           ...(searchUnavailable.length ? { searchUnavailable: [...searchUnavailable] } : {}),
+          ...(browserUnavailable ? { browserUnavailable: { message: browserUnavailable } } : {}),
           ...(searchPassCount > 0 && failedSearchPassCount === searchPassCount && searchFailures.length ? { searchFailures: [...searchFailures] } : {}),
           metadata: {
             ...result.metadata,
@@ -767,6 +771,7 @@ export function createResearchOrchestrator({
             // A missing configured browser is the one headless error the user can fix, so it goes in as a gap instead of vanishing.
             if (!headlessEvidence && headlessResult.error?.code === 'CONFIGURED_BROWSER_NOT_FOUND') {
               allGaps.push({ kind: 'fetch-failed', message: headlessResult.error.message });
+              browserUnavailable ??= headlessResult.error.message;
             }
             if (headlessEvidence) {
               allEvidence.push(headlessEvidence);
