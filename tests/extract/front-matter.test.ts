@@ -84,6 +84,7 @@ describe('splitFrontMatter', () => {
   it('keeps escaped quotes inside a quoted title', () => {
     expect(splitFrontMatter('---\ntitle: "Press \\" # then continue"\n---\nBody\n').declaredTitle).toBe('Press " # then continue');
     expect(splitFrontMatter("---\ntitle: 'It''s here' # note\n---\nBody\n").declaredTitle).toBe("It's here");
+    expect(splitFrontMatter('---\ntitle: "Caf\\u00E9 \\x41 C:\\\\tmp \\q"\n---\nBody\n').declaredTitle).toBe('Café A C:\\tmp \\q');
   });
 
   it('handles a long run of spaces in an unquoted title quickly', () => {

@@ -34,10 +34,23 @@ function blockLines(block: string): string[] | undefined {
   return yamlLike && knownKey ? lines : undefined;
 }
 
+const SIMPLE_ESCAPES: Record<string, string> = { '"': '"', '\\': '\\', '/': '/', n: ' ', t: ' ', r: '', _: '\u00a0', ' ': ' ' };
+
+// YAML double-quoted escapes that make sense in a title; anything else keeps its backslash.
+function unescapeDoubleQuoted(value: string): string {
+  return value.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g, (whole, escape: string) => {
+    if (escape.length > 1) {
+      const code = Number.parseInt(escape.slice(1), 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    }
+    return SIMPLE_ESCAPES[escape] ?? whole;
+  });
+}
+
 // Quoted values keep everything inside the quotes; plain values lose a trailing ` # comment`.
 function scalar(value: string): string {
   const double = value.match(/^"((?:[^"\\]|\\.)*)"(?:[ \t]+#.*)?$/);
-  if (double) return double[1]!.replace(/\\(.)/g, '$1').trim();
+  if (double) return unescapeDoubleQuoted(double[1]!).trim();
   const single = value.match(/^'((?:[^']|'')*)'(?:[ \t]+#.*)?$/);
   if (single) return single[1]!.replace(/''/g, "'").trim();
   // indexOf-style search, not a backtracking regex: titles can sit on very long lines.
