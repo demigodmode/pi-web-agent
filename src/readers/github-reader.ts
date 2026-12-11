@@ -111,6 +111,14 @@ class GithubHttpError extends Error {
   constructor(readonly status: number, readonly retryAfterMs?: number, readonly rateLimited = false) { super(`GitHub returned ${status}`); }
 }
 
+// Issues migrated from bugs.python.org open with a BPO table and a collapsed details block. Only that shape
+// at the very top of the body is removed; a normal table further down or elsewhere is left alone.
+const BPO_MIGRATION_HEADER = /^\s*BPO \|[^\n]*\n\s*---\s*\|[^\n]*\n[\s\S]*?<\/details>[ \t]*\n?/i;
+
+function stripMigrationHeader(body: string): string {
+  return body.replace(BPO_MIGRATION_HEADER, '');
+}
+
 function allowedAuthTarget(target: string): boolean {
   try {
     const parsed = new URL(target);
@@ -179,10 +187,11 @@ export function createGithubReader({ fetchImpl = fetch, resolveToken = () => res
   async function readThread(url: string, owner: string, repo: string, kind: 'issues' | 'pulls', num: string, signal: AbortSignal, callerSignal: AbortSignal | undefined, credential: GithubToken): Promise<WebFetchResponse> {
     const base = `https://api.github.com/repos/${owner}/${repo}/${kind}/${num}`;
     const item = (await getJson<{ title?: string; body?: string }>(base, signal, credential)).data;
+    const issueBody = stripMigrationHeader(item.body ?? '');
     const commentsPrefix = `${base}/comments`;
     let target = `${commentsPrefix}?per_page=100`;
     const comments: string[] = [];
-    const flagged = new Set(detectAgentDirectedParagraphs(item.body ?? '', 'markdown'));
+    const flagged = new Set(detectAgentDirectedParagraphs(issueBody, 'markdown'));
     let partial = false;
     for (let page = 0; page < MAX_COMMENT_PAGES; page++) {
       try {
@@ -204,7 +213,7 @@ export function createGithubReader({ fetchImpl = fetch, resolveToken = () => res
       }
     }
     const label = kind === 'pulls' && comments.length ? 'Review comments:\n' : '';
-    const bodyParts = [item.body ?? '', label + comments.join('\n\n---\n\n')].filter(Boolean);
+    const bodyParts = [issueBody, label + comments.join('\n\n---\n\n')].filter(Boolean);
     const body = bodyParts.join('\n\n---\n\n');
     return okResponse(url, item.title ?? `${owner}/${repo} ${kind} #${num}`, body, partial || (comments.length > 0 && body.length >= READER_TEXT_CAP), { flaggedParagraphs: [...flagged].slice(0, MAX_FLAGGED_PARAGRAPHS), agentNotes: [] });
   }

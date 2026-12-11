@@ -13,7 +13,7 @@ The format is intentionally simple and release-oriented.
 - None.
 
 ### Fixed
-- `web_explore` identifies the source of findings that quote links and skips issue metadata when choosing evidence.
+- `web_explore` identifies the source of findings that quote links and skips issue metadata when choosing evidence. Migrated bugs.python.org headers are dropped from GitHub issue bodies, and a paragraph that is only HTML tags is never quoted.
 - `web_explore` now shows up in the tool list of pi's default system prompt (#153).
 - A configured browser path that doesn't exist is now reported when a search result needs the browser, not only for pasted links (#123).
 - Queries in Japanese, Chinese and other scripts written without spaces now find relevant sections and answer passages (#141).

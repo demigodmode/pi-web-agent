@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import { createGithubReader } from '../../src/readers/github-reader.js';
 import { READER_TEXT_CAP } from '../../src/readers/limits.js';
@@ -444,5 +445,42 @@ describe('github reader cancellation', () => {
     expect(signal.aborted).toBe(false);
     controller.abort();
     expect(signal.aborted).toBe(true);
+  });
+
+  it('drops the bugs.python.org migration header from a migrated issue and keeps the real text', async () => {
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/github/cpython-55193.json', import.meta.url), 'utf8')) as { body: string; comments: string[] };
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'argparse add_mutually_exclusive_group should accept existing arguments to register conflicts', body: fixture.body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify(fixture.comments.map((body) => ({ body }))), 'application/json'));
+    const url = 'https://github.com/python/cpython/issues/55193';
+    const res = await createGithubReader({ fetchImpl }).read(url);
+    expect(res.status).toBe('ok');
+    expect(res.content?.text).toContain('argparse supports registering conflicting arguments');
+    const evidence = readerEvidence(res, 'argparse mutually exclusive groups conflicts', url);
+    const surfaced = JSON.stringify([evidence.summary, evidence.supports, evidence.resultCandidates]);
+    expect(surfaced).toContain('argparse supports registering conflicting arguments');
+    for (const text of [res.content!.text, surfaced]) {
+      expect(text).not.toContain('BPO |');
+      expect(text).not.toContain('Files |');
+      expect(text).not.toContain('</details>');
+    }
+  });
+
+  it('leaves a normal markdown table in an issue body unchanged', async () => {
+    const body = '| Option | Meaning |\n| --- | --- |\n| `-a` | first group |\n\nSee the table above.';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Table', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/3');
+    expect(res.content?.text).toBe(body);
+  });
+
+  it('only strips a BPO-style table at the top of an issue body', async () => {
+    const body = 'Migrated notes below.\n\nBPO | [1](https://bugs.python.org/issue1)\n--- | :---\nNosy | someone\n\n<details><summary>Show more details</summary><p>\n\nmore\n\n</p></details>';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(ok(JSON.stringify({ title: 'Not migrated', body }), 'application/json'))
+      .mockResolvedValueOnce(ok(JSON.stringify([]), 'application/json'));
+    const res = await createGithubReader({ fetchImpl }).read('https://github.com/owner/repo/issues/4');
+    expect(res.content?.text).toBe(body);
   });
 });

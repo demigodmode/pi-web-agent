@@ -8,6 +8,14 @@ describe('selectEvidencePassages', () => {
     expect(rankEvidencePassages(header, 'assignee')).toEqual([]);
   });
 
+  it('never picks a paragraph that is only HTML tags as a passage', () => {
+    const text = 'Argparse groups can hold existing arguments.\n\n</p></details>\n\n<p><br></p>\n\nA later note about conflicts.';
+    expect(splitEvidenceParagraphs(text)).not.toContain('</p></details>');
+    const excerpts = selectEvidencePassages(text, 'argparse conflicts').excerpts;
+    expect(excerpts.join('\n')).not.toContain('</p></details>');
+    expect(rankEvidencePassages(text, 'argparse conflicts').map((candidate) => candidate.text)).not.toContain('</p></details>');
+  });
+
   it.each([
     'Set required = True, default = None when configuring this group.',
     'assignee = None\nclosed_at = calculate_deadline()',

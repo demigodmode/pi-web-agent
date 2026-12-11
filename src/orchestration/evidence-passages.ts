@@ -29,13 +29,18 @@ function isMetadataRecord(paragraph: string): boolean {
 
 const ATX_HEADING = /^\s{0,3}#{1,6}\s/;
 
+// Closing or opening tags left behind by collapsed HTML (e.g. "</p></details>") carry no text to quote.
+function isTagOnly(paragraph: string): boolean {
+  return !/^\s*(?:`{3,}|~{3,})/.test(paragraph) && !paragraph.replace(/<\/?[a-z][^>]*>/gi, '').trim();
+}
+
 export function splitEvidenceParagraphs(text: string): string[] {
   const paragraphs: string[] = [];
   let lines: string[] = [];
   let fence: { marker: '`' | '~'; length: number } | undefined;
   const flush = () => {
     const paragraph = lines.join('\n').trim();
-    if (paragraph && !isMetadataRecord(paragraph)) paragraphs.push(paragraph);
+    if (paragraph && !isMetadataRecord(paragraph) && !isTagOnly(paragraph)) paragraphs.push(paragraph);
     lines = [];
   };
   for (const line of text.split(/\r?\n/)) {
