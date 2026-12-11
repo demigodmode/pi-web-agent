@@ -17,7 +17,7 @@ The format is intentionally simple and release-oriented.
 - A configured browser path that doesn't exist is now reported when a search result needs the browser, not only for pasted links (#123).
 - Queries in Japanese, Chinese and other scripts written without spaces now find relevant sections and answer passages (#141).
 - Markdown front matter no longer shows up as a page's title or as a finding in `web_explore` (#144).
-- Reddit pages fail right away with "Reddit blocks automated reads, so this page can't be read." instead of launching a browser to get a 403. On plain HTTP fetch, Reddit is never requested. If Firecrawl is your configured fetch backend, it gets one try and the page comes back if it works. Reddit results from search are listed but not opened, and `web_explore` says how many it skipped (#149).
+- Reddit pages fail right away with "Reddit blocks automated reads, so this page can't be read." instead of launching a browser to get a 403. On plain HTTP fetch, Reddit is never requested. If Firecrawl is your configured fetch backend, it gets one try and the page comes back if it works. `web_explore` doesn't open Reddit search results either, it just says how many it skipped (#149).
 - Update the locked development dependency minimatch to 11.0.10 for a low-severity cache advisory.
 
 ### Breaking
