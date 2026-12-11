@@ -434,7 +434,7 @@ describe('research workflow composition', () => {
 
         expect(requested).toEqual(['https://news.example/article']);
         expect(response.metadata?.siteBlockedReads).toBe(1);
-        expect(text.split("Don't try to get around this").length).toBe(2);
+        expect(text.split("Don't try to get around the Reddit block").length).toBe(2);
         expect(text).toContain('ask them to paste the thread text');
         expect(headlessFetch).not.toHaveBeenCalled();
       } finally {

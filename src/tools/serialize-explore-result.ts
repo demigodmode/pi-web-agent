@@ -23,10 +23,10 @@ function redditBlockGuidance(result: WebExploreResponse): string | undefined {
   const blockedPage = (result.requiredSourceFailures ?? []).some((failure) => failure.failure?.kind === 'site_blocks_automation')
     || (result.metadata?.siteBlockedReads ?? 0) > 0;
   if (blockedPage) {
-    return "Reddit blocks automated reads, so the page can't be read. Don't try to get around this: no old.reddit .json URLs, mirrors, archives, or shell fetches. Tell the user it can't be read and ask them to paste the thread text.";
+    return "Don't try to get around the Reddit block: no old.reddit .json URLs, mirrors, archives, or shell fetches. Tell the user it can't be read and ask them to paste the thread text.";
   }
   if (result.skippedRedditResults) {
-    return "Reddit blocks automated reads, so those results were skipped. Don't try other ways to fetch the skipped results. Use any sources you actually read. If the answer needs the Reddit content, ask the user to paste it.";
+    return "Don't try other ways to fetch the skipped results. Use any sources you actually read. If the answer needs the Reddit content, ask the user to paste it.";
   }
   return undefined;
 }

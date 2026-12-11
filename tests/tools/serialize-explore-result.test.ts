@@ -23,12 +23,14 @@ describe('serializeExploreResult', () => {
       }],
       error: { code: 'DIRECT_SOURCE_READ_FAILED', message: 'Direct URL could not be read reliably.' }
     } as WebExploreResponse);
-    expect(blocked.split("Don't try to get around this").length).toBe(2);
+    expect(blocked.split("Don't try to get around the Reddit block").length).toBe(2);
     expect(blocked).toContain('ask them to paste the thread text');
+    expect(blocked.split('Reddit blocks automated reads').length).toBe(2);
     expect(blocked).toContain("Required source not read: https://www.reddit.com/r/selfhosted/comments/abc/dash.");
 
     const skipped = serializeExploreResult({ status: 'ok', findings: [], sources: [], skippedRedditResults: 1 } as WebExploreResponse);
-    expect(skipped).toContain('those results were skipped');
+    expect(skipped).toContain("Don't try other ways to fetch the skipped results.");
+    expect(skipped.split('Reddit blocks automated reads').length).toBe(2);
     expect(skipped).not.toContain('ask them to paste the thread text');
 
     const skipOnly = serializeExploreResult({ status: 'ok', findings: [], sources: [], skippedRedditResults: 2 } as WebExploreResponse);
