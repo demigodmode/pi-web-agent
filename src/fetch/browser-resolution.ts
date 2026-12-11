@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { chromium } from 'playwright';
 
 export const BROWSER_PATH_ENV = 'PI_WEB_AGENT_BROWSER_PATH';
 export const BROWSER_PATH_CONFIG_KEY = 'backends.headless.executablePath';
@@ -28,7 +28,7 @@ export type BrowserResolutionResult =
       ok: true;
       executablePath: string;
       browser: BrowserName;
-      /** `managed` is the Chromium Playwright installed for itself; launching without an explicit path picks the same build. */
+      /** `managed` is the headless shell Playwright installed for itself; launching without an explicit path picks the same build. */
       source: 'config' | 'env' | 'auto' | 'managed';
       /** Found through a Flatpak export or snap wrapper, which may not start under Playwright. */
       sandboxed?: true;
@@ -315,7 +315,7 @@ export async function resolveBrowserExecutable({
   fileExists = defaultFileExists,
   queryRegistry = (key: string) => runCommandText('reg', ['query', key, '/ve']),
   findAppBundle = (bundleId: string) => runCommandText('mdfind', [`kMDItemCFBundleIdentifier == '${bundleId}'`]),
-  managedExecutablePath = defaultManagedExecutablePath
+  managedHeadlessShellPath = defaultManagedHeadlessShellPath
 }: {
   configuredPath?: string;
   platform?: SupportedPlatform;
@@ -324,7 +324,8 @@ export async function resolveBrowserExecutable({
   fileExists?: (path: string) => Promise<boolean>;
   queryRegistry?: (key: string) => Promise<string>;
   findAppBundle?: (bundleId: string) => Promise<string>;
-  managedExecutablePath?: () => string | undefined;
+  /** Playwright's own headless shell, the build `launch({ headless: true })` uses. */
+  managedHeadlessShellPath?: () => string | undefined;
 } = {}): Promise<BrowserResolutionResult> {
   // Config wins over the env var, which wins over detection.
   const fromConfig = configuredPath?.trim();
@@ -386,8 +387,8 @@ export async function resolveBrowserExecutable({
     if (isSandboxedPath(path) && (await fileExists(path))) return found(candidate, path);
   }
 
-  // Headless fetch launches Playwright's own Chromium when nothing else is found, so doctor must count it too.
-  const managed = managedExecutablePath();
+  // Headless fetch launches Playwright's own headless shell when nothing else is found, so doctor must count it too.
+  const managed = managedHeadlessShellPath();
   if (managed && (await fileExists(managed))) {
     return { ok: true, executablePath: managed, browser: 'chromium', source: 'managed' };
   }
@@ -401,9 +402,20 @@ export async function resolveBrowserExecutable({
   };
 }
 
-function defaultManagedExecutablePath(): string | undefined {
+/**
+ * The headless shell path from the same playwright-core copy that `playwright` loads, so it
+ * matches the build `launch({ headless: true })` picks, on every platform. `chromium.executablePath()`
+ * is the full build, which headless launches don't use. The registry is internal API, so any
+ * failure reads as "not installed".
+ */
+export function defaultManagedHeadlessShellPath(): string | undefined {
   try {
-    return chromium.executablePath() || undefined;
+    const requireFromHere = createRequire(import.meta.url);
+    const requireFromPlaywright = createRequire(requireFromHere.resolve('playwright'));
+    const core = requireFromPlaywright('playwright-core/lib/coreBundle') as {
+      registry: { registry: { findExecutable(name: string): { executablePath(sdkLanguage: string): string | undefined } | undefined } };
+    };
+    return core.registry.registry.findExecutable('chromium-headless-shell')?.executablePath('javascript') || undefined;
   } catch {
     return undefined;
   }

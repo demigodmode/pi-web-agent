@@ -113,7 +113,7 @@ Headless rendering first tries a detectable Chromium-family browser:
 
 If none is found, `web_explore` tries Playwright-managed Chromium with `headless: true`. Installing pi-web-agent does not download that browser. Follow [Browser rendering](/install#browser-rendering) to install the build matching the package's Playwright dependency.
 
-Doctor's `managed Chromium fallback configured` line only reports configuration. The `browser:` line below it checks the same places headless reads use. If Playwright's managed Chromium is installed, it says `browser: Playwright's managed Chromium <path>`. If nothing is found, it says `browser: missing`.
+Doctor's `managed Chromium fallback configured` line only reports configuration. The `browser:` line below it checks the same places headless reads use. If Playwright's managed headless shell is installed, it says `browser: Playwright's managed Chromium (headless shell) <path>`. A full Chromium install without the headless shell isn't enough, because headless reads launch the shell. If nothing is found, it says `browser: missing`.
 
 If you have a browser installed and doctor still says `browser: missing`, it's installed somewhere detection doesn't look. Set **Browser path** in `/web-agent` settings (`backends.headless.executablePath`) or `PI_WEB_AGENT_BROWSER_PATH` to the browser's executable. If that path doesn't exist, doctor and headless reads report it as a configuration problem instead of quietly falling back.
 
