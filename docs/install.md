@@ -110,7 +110,7 @@ For a self-hosted or hosted-backend setup, open:
 
 Choose **Backends** to set:
 
-- search provider: `duckduckgo`, `searxng`, `degoog`, `brave`, `youcom`, `exa`, `tavily`, `keenable`, or `google-serp`
+- search provider: `duckduckgo`, `searxng`, `degoog`, `brave`, `youcom`, `exa`, `context`, `tavily`, `keenable`, or `google-serp`
 - SearXNG URL, for example `http://localhost:8080`
 - degoog URL, for example `http://localhost:4444`
 - Google SERP endpoint URL, for example `https://google.serper.dev/search`
@@ -140,6 +140,7 @@ Secrets live in the environment, not in config the settings UI writes. The ones 
 - `YDC_API_KEY`: You.com search
 - `EXA_API_KEY`: Exa search
 - `KEENABLE_API_KEY`: Keenable search (opt-in; select `keenable` under Backends)
+- `CONTEXT_DEV_API_KEY`: Context search (opt-in; select `context` under Backends)
 - `TAVILY_API_KEY`: Tavily search
 - `PI_WEB_AGENT_GOOGLE_SERP_API_KEY`: Google SERP endpoint search (`baseUrl` + header key, any vendor)
 - `PI_WEB_AGENT_DEGOOG_API_KEY`: degoog search, only if the instance has API-key protection on
