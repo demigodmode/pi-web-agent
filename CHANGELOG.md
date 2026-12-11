@@ -13,7 +13,7 @@ The format is intentionally simple and release-oriented.
 - None.
 
 ### Fixed
-- None.
+- `web_explore` now shows up in the tool list of pi's default system prompt (#153).
 
 ### Breaking
 - None.
