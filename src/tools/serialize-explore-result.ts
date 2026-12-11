@@ -1,5 +1,5 @@
 import type { WebExploreResponse } from '../types.js';
-import { endWithPeriod } from '../presentation/explore-display-text.js';
+import { endWithPeriod, formatCitedFinding } from '../presentation/explore-display-text.js';
 import { searchNoticeLines } from '../presentation/explore-presentation.js';
 import { formatResearchContext } from '../presentation/research-context.js';
 import { REFERENCE_LABEL, markedText, sourceSafetyNotices } from '../safety/result-notices.js';
@@ -37,17 +37,11 @@ export function serializeExploreResult(result: WebExploreResponse): string {
       const paragraphs = evidenceById.get(id)?.safety?.markedParagraphs ?? [];
       return matchFlaggedParagraphs(text, paragraphs);
     });
-    return markedText(text, matched);
+    return formatCitedFinding(markedText(text, matched), ids, result.evidence);
   };
-  const findings = selection ? selection.findings.map((finding) => {
-    const text = findingText(finding.text, finding.sourceIds);
-    return finding.sourceIds.length ? `[${finding.sourceIds.join(', ')}] ${text}` : text;
-  })
-    : result.findings.map((finding, index) => {
-      const ids = result.findingSourceIds?.[index] ?? [];
-      const text = findingText(finding, ids);
-      return ids.length ? `[${ids.join(', ')}] ${text}` : text;
-    });
+  const findings = selection
+    ? selection.findings.map(finding => findingText(finding.text, finding.sourceIds))
+    : result.findings.map((finding, index) => findingText(finding, result.findingSourceIds?.[index] ?? []));
   const evidence = result.evidence?.map((item) => {
     const targets = new Set<string>();
     for (const coverage of item.samePassageAs ?? []) {

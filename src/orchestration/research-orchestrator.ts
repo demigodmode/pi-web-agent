@@ -15,8 +15,7 @@ import type {
 } from './research-types.js';
 import { decideNextResearchStep } from './stop-decider.js';
 import { analyzeEvidenceQuality, type EvidenceCaveatReason } from './evidence-quality.js';
-import { selectRelevantExcerpt } from '../extract/section-selector.js';
-import { rankEvidencePassages, selectEvidencePassages } from './evidence-passages.js';
+import { summarizeEvidence, rankEvidencePassages, selectEvidencePassages } from './evidence-passages.js';
 import { readerEvidence } from './reader-evidence.js';
 import { isBotCheckContent } from '../extract/bot-check.js';
 import { REPO_MAX_TYPED_REPOS } from '../repo/limits.js';
@@ -60,7 +59,7 @@ function evidenceFromFetch(result: WebFetchResponse, query: string, { trustedCon
     ...(requestedUrl ? { requestedUrl } : {}),
     sourceKind: classifyEvidenceUrl(result.url),
     method: result.metadata.method,
-    summary: selectRelevantExcerpt(result.content.text, query, 180),
+    summary: summarizeEvidence(result.content.text, query),
     supports: passages.excerpts,
     resultCandidates: rankEvidencePassages(result.content.text, query),
     ...(result.content.sectionAnchor ? { sectionAnchor: result.content.sectionAnchor } : {}),
@@ -84,7 +83,7 @@ function evidenceFromHeadless(result: WebFetchHeadlessResponse, query: string, r
     ...(requestedUrl ? { requestedUrl } : {}),
     sourceKind: classifyEvidenceUrl(result.url),
     method: 'headless',
-    summary: selectRelevantExcerpt(result.content.text, query, 180),
+    summary: summarizeEvidence(result.content.text, query),
     supports: passages.excerpts,
     resultCandidates: rankEvidencePassages(result.content.text, query),
     ...(result.content.sectionAnchor ? { sectionAnchor: result.content.sectionAnchor } : {}),
