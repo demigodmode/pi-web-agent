@@ -5,8 +5,7 @@ import { selectCandidates } from './candidate-selector.js';
 import { isRedditUrl } from '../fetch/reddit.js';
 import { providerFailures, userFixableSearchFailures } from '../backends/fallback-policy.js';
 import { classifySourceProfile } from './source-profile.js';
-import { selectRelevantExcerpt } from '../extract/section-selector.js';
-import { rankEvidencePassages, selectEvidencePassages } from './evidence-passages.js';
+import { summarizeEvidence, rankEvidencePassages, selectEvidencePassages } from './evidence-passages.js';
 import { readerEvidence } from './reader-evidence.js';
 import { isBotCheckContent } from '../extract/bot-check.js';
 import type { ResearchRunBudget } from './run-budget.js';
@@ -50,7 +49,7 @@ function evidenceFromFetch(fetched: WebFetchResponse, fallbackTitle: string, que
     url: fetched.url,
     sourceKind,
     method: fetched.metadata.method,
-    summary: selectRelevantExcerpt(content.text, query, 180),
+    summary: summarizeEvidence(content.text, query),
     supports: passages.excerpts,
     resultCandidates: rankEvidencePassages(content.text, query),
     ...(content.sectionAnchor ? { sectionAnchor: content.sectionAnchor } : {}),

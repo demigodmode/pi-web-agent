@@ -132,7 +132,6 @@ export function createWebExploreTool({
         findings: required.map((item) => item.summary),
         sources: required.map((item) => ({ title: item.title, url: item.url, ...(item.requestedUrl ? { requestedUrl: item.requestedUrl } : {}), method: item.method })),
         evidence: [],
-        findingSourceIds: required.map((_, index) => [`S${index + 1}`]),
         error: result.terminalFailure,
         metadata: result.metadata,
         requiredSourceFailures: result.requiredSourceFailures ?? result.metadata?.requiredSourceFailures,
@@ -149,7 +148,7 @@ export function createWebExploreTool({
       (direct.requestedUrl !== undefined && direct.requestedUrl === item.requestedUrl) || direct.url === item.url
     ));
     const publicEvidence = [...required, ...discretionary].slice(0, required.length + 5);
-    const selectedEvidence = [...required, ...discretionary].slice(0, 5);
+    const selectedEvidence = publicEvidence.slice(0, 5);
     const sources = publicEvidence.map((item) => ({
       title: item.title,
       url: item.url,
@@ -174,7 +173,6 @@ export function createWebExploreTool({
       findings: synthesized.findings,
       sources,
       evidence: [],
-      findingSourceIds: selectedEvidence.map((item) => [`S${publicEvidence.indexOf(item) + 1}`]),
       caveat: synthesized.caveat,
       metadata: result.metadata,
       requiredSourceFailures: result.requiredSourceFailures ?? result.metadata?.requiredSourceFailures,
@@ -191,20 +189,28 @@ export function createWebExploreTool({
 function allocatePublicResponse(base: WebExploreResponse, rawEvidence: ResearchEvidence[], query: string, requiredCount: number, results: ResultsConfig, modelContext?: ModelContext) {
   // URLs and metadata are public output. Candidate text remains the unredacted page content.
   const redacted = withRedactedUrls(base);
+  const sources = prepareEvidenceSources(rawEvidence, query, requiredCount).map((source) => ({
+    ...source,
+    url: redactUrlForDisplay(source.url),
+    ...(source.requestedUrl ? { requestedUrl: redactUrlForDisplay(source.requestedUrl) } : {})
+  }));
+  // Synthesis emits one summary per source in order. Bind it to its allocated ID
+  // before removing empty summaries or applying the result budget.
+  const cited = redacted.findings.flatMap((text, index) => text ? [{ text, id: sources[index]!.id }] : []);
+  const findings = cited.map(finding => finding.text);
+  const findingSourceIds = cited.map(finding => [finding.id]);
   const allocation = allocateResult({
-    sources: prepareEvidenceSources(rawEvidence, query, requiredCount).map((source) => ({
-      ...source,
-      url: redactUrlForDisplay(source.url),
-      ...(source.requestedUrl ? { requestedUrl: redactUrlForDisplay(source.requestedUrl) } : {})
-    })),
-    findings: redacted.findings,
-    findingSourceIds: redacted.findingSourceIds ?? [],
+    sources,
+    findings,
+    findingSourceIds,
     context: redacted.metadata ?? {},
     setting: results.lengthLimit,
     ...(modelContext ? { model: modelContext } : {})
   });
   const response: WebExploreResponse = {
     ...redacted,
+    findings,
+    findingSourceIds,
     evidence: allocation.evidence,
     modelResult: allocation.modelResult,
     metadata: {

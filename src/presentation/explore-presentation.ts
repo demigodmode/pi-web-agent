@@ -1,7 +1,7 @@
 import type { FetchMethod, WebExploreResponse } from '../types.js';
 import type { PresentationEnvelope } from './types.js';
 import { attemptLines } from './search-presentation.js';
-import { clipTerminalText, endWithPeriod, safeDisplayQuery, sanitizeTerminalText } from './explore-display-text.js';
+import { clipTerminalText, endWithPeriod, formatCitedFinding, safeDisplayQuery, sanitizeTerminalText } from './explore-display-text.js';
 import { formatResearchContext } from './research-context.js';
 import { sourceSafetyNotices } from '../safety/result-notices.js';
 
@@ -126,13 +126,16 @@ function buildLegacyExplorePresentation(result: WebExploreResponse): Presentatio
     ? `Internal research: web_search ×${result.metadata.searchPasses}${fanoutNote}, web_fetch ×${result.metadata.fetchedPages}, web_fetch_headless ×${result.metadata.headlessAttempts}`
     : undefined;
   const hasEvidence = result.findings.length > 0 || result.sources.length > 0;
+  const findingMethod = (index: number) => {
+    const id = result.findingSourceIds?.[index]?.[0];
+    return methodTag(id ? result.evidence?.find(source => source.id === id)?.method : result.sources[index]?.method);
+  };
   const evidenceLines = hasEvidence
-    ? result.findings.map((finding, index) => `- ${methodTag(result.sources[index]?.method)}${sanitizeTerminalText(finding)}`)
+    ? result.findings.map((finding, index) => `- ${findingMethod(index)}${sanitizeTerminalText(finding)}`)
     : ['No usable evidence found.'];
   const verboseFindings = result.findings.map((finding, index) => {
     const ids = result.findingSourceIds?.[index] ?? [];
-    const sourceIds = ids.map(sanitizeTerminalText);
-    return `- ${methodTag(result.sources[index]?.method)}${sourceIds.length ? `[${sourceIds.join(', ')}] ` : ''}${sanitizeTerminalText(finding)}`;
+    return `- ${findingMethod(index)}${sanitizeTerminalText(formatCitedFinding(finding, ids, result.evidence))}`;
   });
   const preview = [
     ...searchNotices,
@@ -269,8 +272,8 @@ export function buildExplorePresentation(result: WebExploreResponse): Presentati
     !error && previewFindings.length ? '\nFindings\n' + previewFindings.join('\n') : undefined
   ].filter(Boolean).join('\n');
   const verboseFindings = result.findings.map((finding, index) => {
-    const ids = (result.findingSourceIds?.[index] ?? []).map(sanitizeTerminalText);
-    return `- ${ids.length ? `[${ids.join(', ')}] ` : ''}${sanitizeTerminalText(finding)}`;
+    const ids = result.findingSourceIds?.[index] ?? [];
+    return `- ${sanitizeTerminalText(formatCitedFinding(finding, ids, result.evidence))}`;
   });
   const retrieval = Object.entries(stats.methods)
     .filter((entry): entry is [keyof typeof methodLabels, number] => entry[1] !== undefined && entry[1] > 0)

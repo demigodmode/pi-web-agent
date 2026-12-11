@@ -1,3 +1,4 @@
+import { selectRelevantExcerpt } from '../extract/section-selector.js';
 import { matchingTerms } from '../extract/matching-terms.js';
 
 const MAX_PASSAGES = 3;
@@ -10,13 +11,29 @@ export type PassageCandidate = {
   codeBlock: boolean;
 };
 
+// Migrated issue records can be fenced as Python. Require record field names
+// and literal values throughout, so ordinary assignments and examples survive.
+function isMetadataRecord(paragraph: string): boolean {
+  const body = paragraph.replace(/^(`{3,}|~{3,})[^\n]*\n([\s\S]*)\n\s*\1$/, '$2');
+  const fields = body.split(/[,\n]\s*(?=[a-z_]\w*\s*=)/i);
+  if (fields.length < 2) return false;
+  const field = /^([a-z_]\w*)\s*=\s*(?:None|null|true|false|\d+|'[^'\n]*'|"[^"\n]*"|<[^<>\n]+>|\[[^\[\]\n]*\])$/i;
+  let recordKeys = 0;
+  for (const line of fields) {
+    const key = field.exec(line.trim())?.[1];
+    if (!key) return false;
+    if (/^(?:assignee|status|labels|creator|priority|resolution|\w+_at)$/i.test(key)) recordKeys++;
+  }
+  return recordKeys >= 2;
+}
+
 export function splitEvidenceParagraphs(text: string): string[] {
   const paragraphs: string[] = [];
   let lines: string[] = [];
   let fence: { marker: '`' | '~'; length: number } | undefined;
   const flush = () => {
     const paragraph = lines.join('\n').trim();
-    if (paragraph) paragraphs.push(paragraph);
+    if (paragraph && !isMetadataRecord(paragraph)) paragraphs.push(paragraph);
     lines = [];
   };
   for (const line of text.split(/\r?\n/)) {
@@ -38,6 +55,10 @@ export function splitEvidenceParagraphs(text: string): string[] {
   }
   flush();
   return paragraphs;
+}
+
+export function summarizeEvidence(text: string, query: string): string {
+  return selectRelevantExcerpt(splitEvidenceParagraphs(text).join('\n\n'), query, 180);
 }
 
 function splitLongPart(part: string): string[] {

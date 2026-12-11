@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { rankEvidencePassages, selectEvidencePassages, splitEvidenceParagraphs } from '../../src/orchestration/evidence-passages.js';
 
 describe('selectEvidencePassages', () => {
+  it('discards standalone metadata records even when they are the only matching passage', () => {
+    const header = 'assignee = None, closed_at = None';
+    expect(selectEvidencePassages(header, 'assignee').excerpts).toEqual([]);
+    expect(rankEvidencePassages(header, 'assignee')).toEqual([]);
+  });
+
+  it.each([
+    'Set required = True, default = None when configuring this group.',
+    'assignee = None\nclosed_at = calculate_deadline()',
+    '```python\nx = 1\ny = 2\n```',
+    '```python\nassignee = None\nclosed_at = None\nprint(assignee)\n```'
+  ])('preserves prose and working examples with assignments: %s', text => {
+    expect(selectEvidencePassages(text, 'group').excerpts).toEqual([text]);
+    expect(rankEvidencePassages(text, 'group').map(candidate => candidate.text)).toEqual([text]);
+  });
+
   it('keeps a relevant late paragraph under a bounded passage count', () => {
     const text = ['General introduction.', 'Unrelated background.', 'More background.', 'Install the coverage provider with npm install @vitest/coverage-v8.'].join('\n\n');
     const result = selectEvidencePassages(text, 'install vitest coverage provider');
