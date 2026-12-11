@@ -21,6 +21,7 @@ The format is intentionally simple and release-oriented.
 - Reddit pages fail right away with "Reddit blocks automated reads, so this page can't be read." instead of launching a browser to get a 403. On plain HTTP fetch, Reddit is never requested. If Firecrawl is your configured fetch backend, it gets one try and the page comes back if it works. `web_explore` doesn't open Reddit search results either, it just says how many it skipped (#149).
 - Update the locked development dependency minimatch to 11.0.10 for a low-severity cache advisory.
 - When a Reddit page can't be read, the model is told not to work around the block (no mirrors, JSON endpoints or shell fetches) and to ask you to paste the thread. `web_explore` no longer says a blocked Reddit link was an unreadable thread, and gives a Reddit-specific reason instead.
+- `/web-agent doctor` now finds Playwright's own Chromium, the one headless reads already use when nothing else is installed, instead of reporting the browser as missing.
 
 ### Breaking
 - None.

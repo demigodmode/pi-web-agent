@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
+import { chromium } from 'playwright';
 
 export const BROWSER_PATH_ENV = 'PI_WEB_AGENT_BROWSER_PATH';
 export const BROWSER_PATH_CONFIG_KEY = 'backends.headless.executablePath';
@@ -27,7 +28,8 @@ export type BrowserResolutionResult =
       ok: true;
       executablePath: string;
       browser: BrowserName;
-      source: 'config' | 'env' | 'auto';
+      /** `managed` is the Chromium Playwright installed for itself; launching without an explicit path picks the same build. */
+      source: 'config' | 'env' | 'auto' | 'managed';
       /** Found through a Flatpak export or snap wrapper, which may not start under Playwright. */
       sandboxed?: true;
     }
@@ -312,7 +314,8 @@ export async function resolveBrowserExecutable({
   homeDir,
   fileExists = defaultFileExists,
   queryRegistry = (key: string) => runCommandText('reg', ['query', key, '/ve']),
-  findAppBundle = (bundleId: string) => runCommandText('mdfind', [`kMDItemCFBundleIdentifier == '${bundleId}'`])
+  findAppBundle = (bundleId: string) => runCommandText('mdfind', [`kMDItemCFBundleIdentifier == '${bundleId}'`]),
+  managedExecutablePath = defaultManagedExecutablePath
 }: {
   configuredPath?: string;
   platform?: SupportedPlatform;
@@ -321,6 +324,7 @@ export async function resolveBrowserExecutable({
   fileExists?: (path: string) => Promise<boolean>;
   queryRegistry?: (key: string) => Promise<string>;
   findAppBundle?: (bundleId: string) => Promise<string>;
+  managedExecutablePath?: () => string | undefined;
 } = {}): Promise<BrowserResolutionResult> {
   // Config wins over the env var, which wins over detection.
   const fromConfig = configuredPath?.trim();
@@ -382,6 +386,12 @@ export async function resolveBrowserExecutable({
     if (isSandboxedPath(path) && (await fileExists(path))) return found(candidate, path);
   }
 
+  // Headless fetch launches Playwright's own Chromium when nothing else is found, so doctor must count it too.
+  const managed = managedExecutablePath();
+  if (managed && (await fileExists(managed))) {
+    return { ok: true, executablePath: managed, browser: 'chromium', source: 'managed' };
+  }
+
   return {
     ok: false,
     error: {
@@ -389,6 +399,14 @@ export async function resolveBrowserExecutable({
       message: 'No compatible local browser was found for headless fetch.'
     }
   };
+}
+
+function defaultManagedExecutablePath(): string | undefined {
+  try {
+    return chromium.executablePath() || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function defaultFileExists(path: string): Promise<boolean> {

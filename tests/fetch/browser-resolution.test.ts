@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { browserDoctorLines } from '../../src/backends/doctor.js';
 import { parseRegDefaultValue, resolveBrowserExecutable } from '../../src/fetch/browser-resolution.js';
 
 describe('browser resolution', () => {
@@ -576,5 +577,52 @@ describe('sandboxed installs rank last', () => {
     });
 
     expect(result).toEqual({ ok: true, executablePath: '/usr/bin/brave-browser', browser: 'brave', source: 'auto' });
+  });
+  describe('Playwright managed Chromium (doctor and headless agree)', () => {
+    const managed = '/home/user/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
+
+    it('uses the Playwright managed build when no other browser is installed', async () => {
+      const result = await resolveBrowserExecutable({
+        platform: 'linux',
+        env: {},
+        homeDir: '/home/user',
+        fileExists: filesystem([managed]),
+        managedExecutablePath: () => managed
+      });
+
+      expect(result).toEqual({ ok: true, executablePath: managed, browser: 'chromium', source: 'managed' });
+      expect(browserDoctorLines(result)).toEqual([
+        `browser: Playwright's managed Chromium ${managed} (used when no other browser is found)`
+      ]);
+    });
+
+    it('prefers a native install over the Playwright managed build', async () => {
+      const result = await resolveBrowserExecutable({
+        platform: 'linux',
+        env: {},
+        homeDir: '/home/user',
+        fileExists: filesystem([managed, '/usr/bin/chromium']),
+        managedExecutablePath: () => managed
+      });
+
+      expect(result).toEqual({ ok: true, executablePath: '/usr/bin/chromium', browser: 'chromium', source: 'auto' });
+    });
+
+    it('reports the browser as missing when neither a native install nor the managed build exists', async () => {
+      const result = await resolveBrowserExecutable({
+        platform: 'linux',
+        env: {},
+        homeDir: '/home/user',
+        fileExists: filesystem([]),
+        managedExecutablePath: () => managed
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: { code: 'BROWSER_NOT_FOUND', message: 'No compatible local browser was found for headless fetch.' }
+      });
+      expect(browserDoctorLines(result)[0]).toContain('browser: missing (BROWSER_NOT_FOUND)');
+      expect(browserDoctorLines(result)[0]).toContain("install Playwright's Chromium");
+    });
   });
 });
