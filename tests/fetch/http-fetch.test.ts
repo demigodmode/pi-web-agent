@@ -505,4 +505,39 @@ describe('http fetch plain-text reads', () => {
     expect(result.content?.title).toBe('Heading');
     expect(result.content?.text).toBe(markdown);
   });
+
+  it('keeps a leading rule that is followed by prose and another rule', async () => {
+    const markdown = '---\n\n# Guide\n\nFirst paragraph.\n\n---\n\nSecond part.\n';
+    const response = textResponse(markdown, 'text/markdown', 'https://example.test/guide.md');
+    const result = await createHttpFetcher({ fetchImpl: vi.fn().mockResolvedValue(response) })('https://example.test/guide.md');
+
+    expect(result.status).toBe('ok');
+    expect(result.content?.title).toBe('Guide');
+    expect(result.content?.text).toBe(markdown);
+  });
+
+  it('does not strip front-matter-looking text from a plain .txt file', async () => {
+    const body = '---\ntitle: notes\n---\nBody line.\n';
+    const response = textResponse(body, 'text/plain', 'https://example.test/notes.txt');
+    const result = await createHttpFetcher({ fetchImpl: vi.fn().mockResolvedValue(response) })('https://example.test/notes.txt');
+
+    expect(result.content?.title).toBe('notes.txt');
+    expect(result.content?.text).toBe(body);
+  });
+
+  it('uses a folded title block scalar', async () => {
+    const markdown = '---\ntitle: >-\n  Coverage\n  Guide\n---\n\nBody.\n';
+    const response = textResponse(markdown, 'text/markdown', 'https://example.test/coverage.md');
+    const result = await createHttpFetcher({ fetchImpl: vi.fn().mockResolvedValue(response) })('https://example.test/coverage.md');
+
+    expect(result.content?.title).toBe('Coverage Guide');
+  });
+
+  it('uses the first heading of any level when front matter has no title', async () => {
+    const markdown = '---\nurl: /guide/coverage.md\n---\n## Coverage\n\nBody.\n';
+    const response = textResponse(markdown, 'text/markdown', 'https://example.test/guide/coverage.md');
+    const result = await createHttpFetcher({ fetchImpl: vi.fn().mockResolvedValue(response) })('https://example.test/guide/coverage.md');
+
+    expect(result.content?.title).toBe('Coverage');
+  });
 });

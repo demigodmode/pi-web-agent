@@ -2,6 +2,7 @@ import type { FirecrawlOptions } from '../backends/config.js';
 import { classifyHttpFailure, readResponseParts } from '../backends/provider-failure.js';
 import { selectRelevantContent } from '../extract/section-selector.js';
 import { hasBotCheckContent } from '../extract/bot-check.js';
+import { splitFrontMatter } from '../extract/front-matter.js';
 import { FIRECRAWL_FETCH_TIMEOUT_MS, abortError, requestSignal, throwIfAborted } from '../abort.js';
 import { targetStatusFailure, targetStatusMayNeedHeadless, targetStatusMessage } from './target-status.js';
 import type { FailureInfo, WebFetchResponse } from '../types.js';
@@ -135,10 +136,12 @@ export function createFirecrawlFetcher({
       };
     }
 
+    // Firecrawl's markdown can start with the source page's front matter; keep it out of the excerpt text.
+    const prose = markdown !== undefined ? splitFrontMatter(markdown, 'markdown').prose : text;
     const selection = query
-      ? selectRelevantContent({ source: text, format: markdown !== undefined ? 'markdown' : 'html', query })
+      ? selectRelevantContent({ source: prose, format: markdown !== undefined ? 'markdown' : 'html', query })
       : undefined;
-    const selectedText = selection?.text ?? text;
+    const selectedText = selection?.text ?? prose;
     const note = finalUrlAgentFileNote(resolvedUrl);
     const sourceSafety = {
       flaggedParagraphs: note ? [] : detectAgentDirectedParagraphs(markdown ?? html!, markdown !== undefined ? 'markdown' : 'html'),
