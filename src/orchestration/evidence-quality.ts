@@ -7,6 +7,7 @@ export type EvidenceCaveatReason =
   | 'low-diversity'
   | 'unreadable-direct-source'
   | 'unreadable-thread-source'
+  | 'site-blocks-automation'
   | 'possible-conflict'
   | 'bot-check'
   | 'partial-search-coverage'

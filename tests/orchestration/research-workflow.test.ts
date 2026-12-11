@@ -333,6 +333,8 @@ describe('research workflow composition', () => {
           expect.objectContaining({ url: 'https://www.reddit.com/r/selfhosted/comments/abc/dash', code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage, reason: 'read-failed' })
         ]);
         expect(text.split(redditMessage)).toHaveLength(2);
+        expect(response.caveat).toBe('Evidence is partial: one or more sites block automated reads, so those pages could not be read.');
+        expect(response.metadata?.caveatReasons).toEqual(['site-blocks-automation']);
         expect(headlessFetch).not.toHaveBeenCalled();
         expect(globalFetch).not.toHaveBeenCalled();
       } finally {
