@@ -216,7 +216,8 @@ export function selectRelevantContent({
   if (ranked.length === 0) {
     // Markdown keeps its own text here. markdownSections joins each block's lines
     // and splits at blank lines, which breaks fenced code before passages see it.
-    const leading = format === 'markdown' ? source.replace(/\r\n?/g, '\n') : fullText;
+    // Leading blank lines would use up the budget before any text, so they go first.
+    const leading = format === 'markdown' ? source.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '') : fullText;
     return { text: leading.slice(0, maxLength), omitted: leading.length > maxLength, matched: false };
   }
 

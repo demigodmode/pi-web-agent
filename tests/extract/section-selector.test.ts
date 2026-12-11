@@ -164,6 +164,16 @@ describe('section selection', () => {
     expect(result).toEqual({ text: `# Guide\n\nIntro line.\n\n${code}`, omitted: false, matched: false });
   });
 
+  it('skips leading blank lines before the markdown budget is taken', () => {
+    const result = selectRelevantContent({
+      source: `${'\n'.repeat(4010)}Intro line.\n\nSecond line.`,
+      format: 'markdown', query: 'refund', maxLength: 4000
+    });
+    expect(result.matched).toBe(false);
+    expect(result.text.startsWith('Intro line.')).toBe(true);
+    expect(result.text).toContain('Second line.');
+  });
+
   it('returns the leading text when no terms match', () => {
     const result = selectRelevantContent({
       source: `<article><p>${'Generic information. '.repeat(300)}</p></article>`,
