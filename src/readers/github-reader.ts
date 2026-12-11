@@ -5,6 +5,7 @@ import { abortError, PAGE_FETCH_TIMEOUT_MS, raceAbort, requestSignal } from '../
 import { parseRetryAfter } from '../backends/failure.js';
 import { resolveGithubToken, type GithubToken } from '../repo/repo-auth.js';
 import { MAX_FLAGGED_PARAGRAPHS, agentFileNote, detectAgentDirectedParagraphs } from '../safety/agent-directed.js';
+import { isMarkdownName, splitFrontMatter } from '../extract/front-matter.js';
 import type { SourceSafety } from '../safety/types.js';
 
 const TOKEN_CACHE_MS = 60_000;
@@ -110,6 +111,39 @@ class GithubHttpError extends Error {
   constructor(readonly status: number, readonly retryAfterMs?: number, readonly rateLimited = false) { super(`GitHub returned ${status}`); }
 }
 
+// Issues migrated from bugs.python.org open with a BPO table, the migration note, then a collapsed details
+// block of field dumps. A forward line walk removes exactly those lines. Anything unexpected returns the body unchanged.
+const MIGRATION_NOTE = /^<sup>\*?Note: these values reflect the state of the issue at the time it was migrated\b.*<\/sup>$/i;
+const MIGRATION_SUMMARY = /^<details><summary>Show more details<\/summary><p>$/i;
+const MIGRATION_CLOSE = '</p></details>';
+const TABLE_ROW = /^[A-Za-z][^|]*\|/;
+
+function stripMigrationHeader(body: string): string {
+  const lines = body.split('\n');
+  const trimmed = (index: number) => lines[index]?.trim() ?? '';
+  let i = 0;
+  while (i < lines.length && !trimmed(i)) i++;
+  if (!/^BPO \|/.test(trimmed(i))) return body;
+  i++;
+  if (!/^---\s*\|/.test(trimmed(i))) return body;
+  i++;
+  while (i < lines.length && (!trimmed(i) || TABLE_ROW.test(trimmed(i)))) i++;
+  if (!MIGRATION_NOTE.test(trimmed(i))) return body;
+  i++;
+  while (i < lines.length && !trimmed(i)) i++;
+  if (!MIGRATION_SUMMARY.test(trimmed(i))) return body;
+  for (let j = i + 1; j < lines.length; j++) {
+    const lower = lines[j]!.toLowerCase();
+    const close = lower.indexOf(MIGRATION_CLOSE);
+    // Another details block opening first means this isn't the migration layout; leave it alone.
+    if (lower.indexOf('<details', 0) !== -1 && (close === -1 || lower.indexOf('<details') < close)) return body;
+    if (close === -1) continue;
+    const after = lines[j]!.slice(close + MIGRATION_CLOSE.length).replace(/\r$/, '');
+    return (after.trim() ? [after, ...lines.slice(j + 1)] : lines.slice(j + 1)).join('\n');
+  }
+  return body;
+}
+
 function allowedAuthTarget(target: string): boolean {
   try {
     const parsed = new URL(target);
@@ -166,7 +200,11 @@ export function createGithubReader({ fetchImpl = fetch, resolveToken = () => res
     const raw = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeSegment(ref)}/${encodedPath}`;
     const text = await getText(raw, signal, credential);
     const note = agentFileNote(path, 'repo-author');
-    return okResponse(url, `${owner}/${repo}/${path}`, text, false, {
+    const prose = splitFrontMatter(text, isMarkdownName(path) ? 'markdown' : 'text').prose;
+    if (!prose.trim()) {
+      return { status: 'unsupported', url, metadata: { method: 'github', cacheHit: false }, error: { code: 'EMPTY_BODY', message: 'The file has no text after its front matter.' } };
+    }
+    return okResponse(url, `${owner}/${repo}/${path}`, prose, false, {
       flaggedParagraphs: note ? [] : detectAgentDirectedParagraphs(text, 'markdown'), agentNotes: note ? [note] : []
     });
   }
@@ -174,10 +212,11 @@ export function createGithubReader({ fetchImpl = fetch, resolveToken = () => res
   async function readThread(url: string, owner: string, repo: string, kind: 'issues' | 'pulls', num: string, signal: AbortSignal, callerSignal: AbortSignal | undefined, credential: GithubToken): Promise<WebFetchResponse> {
     const base = `https://api.github.com/repos/${owner}/${repo}/${kind}/${num}`;
     const item = (await getJson<{ title?: string; body?: string }>(base, signal, credential)).data;
+    const issueBody = stripMigrationHeader(item.body ?? '');
     const commentsPrefix = `${base}/comments`;
     let target = `${commentsPrefix}?per_page=100`;
     const comments: string[] = [];
-    const flagged = new Set(detectAgentDirectedParagraphs(item.body ?? '', 'markdown'));
+    const flagged = new Set(detectAgentDirectedParagraphs(issueBody, 'markdown'));
     let partial = false;
     for (let page = 0; page < MAX_COMMENT_PAGES; page++) {
       try {
@@ -199,17 +238,18 @@ export function createGithubReader({ fetchImpl = fetch, resolveToken = () => res
       }
     }
     const label = kind === 'pulls' && comments.length ? 'Review comments:\n' : '';
-    const bodyParts = [item.body ?? '', label + comments.join('\n\n---\n\n')].filter(Boolean);
+    const bodyParts = [issueBody, label + comments.join('\n\n---\n\n')].filter(Boolean);
     const body = bodyParts.join('\n\n---\n\n');
     return okResponse(url, item.title ?? `${owner}/${repo} ${kind} #${num}`, body, partial || (comments.length > 0 && body.length >= READER_TEXT_CAP), { flaggedParagraphs: [...flagged].slice(0, MAX_FLAGGED_PARAGRAPHS), agentNotes: [] });
   }
 
   async function readRepoRoot(url: string, owner: string, repo: string, signal: AbortSignal, credential: GithubToken): Promise<WebFetchResponse> {
-    const readmeMeta = (await getJson<{ download_url?: string }>(`https://api.github.com/repos/${owner}/${repo}/readme`, signal, credential)).data;
-    const readme = readmeMeta.download_url ? await getText(readmeMeta.download_url, signal, credential) : '';
+    const readmeMeta = (await getJson<{ name?: string; download_url?: string }>(`https://api.github.com/repos/${owner}/${repo}/readme`, signal, credential)).data;
+    const rawReadme = readmeMeta.download_url ? await getText(readmeMeta.download_url, signal, credential) : '';
+    const readme = splitFrontMatter(rawReadme, isMarkdownName(readmeMeta.name ?? '') ? 'markdown' : 'text').prose;
     const tree = (await getJson<Array<{ name: string; type: string }>>(`https://api.github.com/repos/${owner}/${repo}/contents`, signal, credential)).data;
     const listing = tree.map((entry) => `${entry.type === 'dir' ? '[dir] ' : ''}${entry.name}`).join('\n');
-    return okResponse(url, `${owner}/${repo}`, `${readme}\n\nTop-level contents:\n${listing}`, false, { flaggedParagraphs: detectAgentDirectedParagraphs(readme, 'markdown'), agentNotes: [] });
+    return okResponse(url, `${owner}/${repo}`, `${readme}\n\nTop-level contents:\n${listing}`, false, { flaggedParagraphs: detectAgentDirectedParagraphs(rawReadme, 'markdown'), agentNotes: [] });
   }
 
   return {

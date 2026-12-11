@@ -19,6 +19,8 @@ function sentenceForReason(reason: EvidenceCaveatReason): string {
       return 'one or more linked sources could not be read reliably';
     case 'unreadable-thread-source':
       return 'one or more thread sources could not be read reliably';
+    case 'site-blocks-automation':
+      return 'one or more sites block automated reads, so those pages could not be read';
     case 'possible-conflict':
       return 'readable sources include cautionary or possibly conflicting guidance';
     case 'bot-check':
@@ -63,6 +65,7 @@ export function synthesizeAnswer({
 }) {
   const findings = evidence.slice(0, 5).map((item) => {
     const summary = normalizeSummary(item.summary);
+    if (!summary) return '';
     // A link the user typed is a requested source, not a discovered community thread.
     return (item.sourceKind === 'community' || item.sourceKind === 'issue-thread') && item.requestedUrl === undefined
       ? `Community/practical context: ${summary}`

@@ -40,9 +40,10 @@ describe('selectCandidates', () => {
       maxCandidates: 2
     });
 
+    // Reddit can't be read (#149), so the forum topic takes its slot.
     expect(selected.map((item) => item.url)).toEqual([
-      'https://www.reddit.com/r/selfhosted/comments/abc/example/',
-      'https://forum.example.com/topic/123'
+      'https://forum.example.com/topic/123',
+      'https://example.com/blog'
     ]);
   });
 
@@ -75,5 +76,20 @@ describe('selectCandidates', () => {
       seenUrls: new Set(),
       maxCandidates: 1
     }).map((item) => item.url)).toEqual(['https://example.com/guide']);
+  });
+
+  it('never picks reddit pages as fetch candidates (#149)', () => {
+    const picked = selectCandidates({
+      query: 'best self-hosted dashboard',
+      results: [
+        { title: 'Reddit thread', url: 'https://www.reddit.com/r/selfhosted/comments/abc/dash/', snippet: 'people recommend X' },
+        { title: 'Old reddit', url: 'https://old.reddit.com/r/selfhosted', snippet: '' },
+        { title: 'Short link', url: 'https://redd.it/abc', snippet: '' },
+        { title: 'Project docs', url: 'https://docs.example.org/dash', snippet: '' }
+      ],
+      seenUrls: new Set(),
+      maxCandidates: 5
+    });
+    expect(picked.map((candidate) => candidate.url)).toEqual(['https://docs.example.org/dash']);
   });
 });

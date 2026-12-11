@@ -7,14 +7,13 @@ const MAX_EXCERPTS_PER_SOURCE = 3;
 const MAX_EXCERPT_CHARS = 900;
 const MAX_TOTAL_EXCERPT_CHARS = 10_000;
 
-/**
- * Keeps allocation inputs separate from the legacy public record builder.  Task
- * 7 will call this seam after assigning required/discovered source roles; the
- * existing buildEvidenceRecords behaviour intentionally remains unchanged.
- */
+function sourceId(index: number): string {
+  return `S${index + 1}`;
+}
+
 export function prepareEvidenceSources(items: ResearchEvidence[], query: string, requiredCount = 0): PreparedSource[] {
   return items.map((item, index) => ({
-    id: `S${index + 1}`,
+    id: sourceId(index),
     required: index < requiredCount,
     reader: item.method === 'github' || item.method === 'pdf' || item.method === 'youtube',
     title: item.title,
@@ -51,7 +50,7 @@ export function buildEvidenceRecords(items: ResearchEvidence[]): NonNullable<Web
       sourceRemaining -= text.length;
     }
     return {
-      id: `S${index + 1}`,
+      id: sourceId(index),
       url: item.url,
       ...(item.requestedUrl ? { requestedUrl: item.requestedUrl } : {}),
       title: item.title,

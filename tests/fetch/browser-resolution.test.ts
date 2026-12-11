@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseRegDefaultValue, resolveBrowserExecutable } from '../../src/fetch/browser-resolution.js';
+import { browserDoctorLines } from '../../src/backends/doctor.js';
+import { defaultManagedHeadlessShellPath, parseRegDefaultValue, resolveBrowserExecutable } from '../../src/fetch/browser-resolution.js';
 
 describe('browser resolution', () => {
   it('prefers an explicit configured browser path', async () => {
@@ -475,6 +476,33 @@ describe('browser path precedence', () => {
     });
   });
 
+  it('keeps the missing configured path on one clean line when it holds control characters', async () => {
+    const result = await resolveBrowserExecutable({
+      configuredPath: '/opt/\x1b[31mmissing\x1b[0m/chrome\nFindings',
+      env: {},
+      platform: 'linux',
+      fileExists: filesystem(['/usr/bin/chromium'])
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toBe('Configured browser path was not found: /opt/missing/chrome Findings (from backends.headless.executablePath)');
+    expect(result.error.message).not.toMatch(/[\x00-\x1f\x7f]/);
+  });
+
+  it('keeps ordinary spaces in the missing path so it names the exact file', async () => {
+    const result = await resolveBrowserExecutable({
+      configuredPath: '/opt/Chrome  Beta/chrome',
+      env: {},
+      platform: 'linux',
+      fileExists: filesystem(['/usr/bin/chromium'])
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toBe('Configured browser path was not found: /opt/Chrome  Beta/chrome (from backends.headless.executablePath)');
+  });
+
   it('errors on a missing env path instead of falling back, and names the env var', async () => {
     const result = await resolveBrowserExecutable({
       env: { PI_WEB_AGENT_BROWSER_PATH: '/opt/missing/chrome' },
@@ -549,5 +577,106 @@ describe('sandboxed installs rank last', () => {
     });
 
     expect(result).toEqual({ ok: true, executablePath: '/usr/bin/brave-browser', browser: 'brave', source: 'auto' });
+  });
+  describe('Playwright managed headless shell (doctor and headless agree)', () => {
+    const shapes = {
+      linux: '/home/user/.cache/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-linux64/chrome-headless-shell',
+      mac: '/Users/user/Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell',
+      win: 'C:\\Users\\user\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1223\\chrome-headless-shell-win64\\chrome-headless-shell.exe'
+    };
+    const fullBuilds = {
+      linux: '/home/user/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome',
+      mac: '/Users/user/Library/Caches/ms-playwright/chromium-1223/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+      win: 'C:\\Users\\user\\AppData\\Local\\ms-playwright\\chromium-1223\\chrome-win64\\chrome.exe'
+    };
+    const platforms = {
+      linux: { platform: 'linux' as const, homeDir: '/home/user' },
+      mac: { platform: 'darwin' as const, homeDir: '/Users/user' },
+      win: { platform: 'win32' as const, homeDir: 'C:\\Users\\user' }
+    };
+
+    it.each(['linux', 'mac', 'win'] as const)('finds a headless-shell-only install (%s)', async (os) => {
+      const result = await resolveBrowserExecutable({
+        ...platforms[os],
+        env: {},
+        fileExists: filesystem([shapes[os]]),
+        queryRegistry: async () => '',
+        findAppBundle: async () => '',
+        managedHeadlessShellPath: () => shapes[os]
+      });
+
+      expect(result).toEqual({ ok: true, executablePath: shapes[os], browser: 'chromium', source: 'managed' });
+      expect(browserDoctorLines(result)).toEqual([
+        `browser: Playwright's managed Chromium (headless shell) ${shapes[os]} (used when no other browser is found)`
+      ]);
+    });
+
+    it.each(['linux', 'mac', 'win'] as const)('reports missing for a full-build-only install, which headless launch cannot use (%s)', async (os) => {
+      const result = await resolveBrowserExecutable({
+        ...platforms[os],
+        env: {},
+        fileExists: filesystem([fullBuilds[os]]),
+        queryRegistry: async () => '',
+        findAppBundle: async () => '',
+        managedHeadlessShellPath: () => shapes[os]
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: { code: 'BROWSER_NOT_FOUND', message: 'No compatible local browser was found for headless fetch.' }
+      });
+      expect(browserDoctorLines(result)[0]).toContain('browser: missing (BROWSER_NOT_FOUND)');
+    });
+
+    it('finds the headless shell when both builds are installed, since headless launch uses the shell', async () => {
+      const result = await resolveBrowserExecutable({
+        platform: 'linux',
+        env: {},
+        homeDir: '/home/user',
+        fileExists: filesystem([fullBuilds.linux, shapes.linux]),
+        managedHeadlessShellPath: () => shapes.linux
+      });
+
+      expect(result).toEqual({ ok: true, executablePath: shapes.linux, browser: 'chromium', source: 'managed' });
+    });
+
+    it('prefers a native install over the Playwright managed shell', async () => {
+      const result = await resolveBrowserExecutable({
+        platform: 'linux',
+        env: {},
+        homeDir: '/home/user',
+        fileExists: filesystem([shapes.linux, '/usr/bin/chromium']),
+        managedHeadlessShellPath: () => shapes.linux
+      });
+
+      expect(result).toEqual({ ok: true, executablePath: '/usr/bin/chromium', browser: 'chromium', source: 'auto' });
+    });
+
+    it('reports the browser as missing when neither a native install nor the managed shell exists', async () => {
+      const result = await resolveBrowserExecutable({
+        platform: 'linux',
+        env: {},
+        homeDir: '/home/user',
+        fileExists: filesystem([]),
+        managedHeadlessShellPath: () => shapes.linux
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: { code: 'BROWSER_NOT_FOUND', message: 'No compatible local browser was found for headless fetch.' }
+      });
+      expect(browserDoctorLines(result)[0]).toContain('browser: missing (BROWSER_NOT_FOUND)');
+      expect(browserDoctorLines(result)[0]).toContain("install Playwright's Chromium");
+    });
+
+    it('points at the headless shell in the same Playwright cache as the full build on this machine', async () => {
+      const { chromium } = await import('playwright');
+      const shell = defaultManagedHeadlessShellPath();
+      expect(shell).toBeDefined();
+      expect(shell).toMatch(/chromium_headless_shell-\d+/);
+      expect(shell).not.toBe(chromium.executablePath());
+      const cacheRoot = (path: string) => path.slice(0, path.search(/chromium(_headless_shell)?-\d+/));
+      expect(cacheRoot(shell!)).toBe(cacheRoot(chromium.executablePath()));
+    });
   });
 });
