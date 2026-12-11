@@ -16,6 +16,22 @@ describe('selectEvidencePassages', () => {
     expect(rankEvidencePassages(text, 'argparse conflicts').map((candidate) => candidate.text)).not.toContain('</p></details>');
   });
 
+  it('keeps a standalone autolink and an image whose alt text describes an error', () => {
+    const autolink = '<https://example.org/guide/install>';
+    const image = '<img src="trace.png" alt="Traceback: KeyError in parse_args">';
+    const text = `${autolink}\n\n${image}\n\n</p></details>`;
+    expect(splitEvidenceParagraphs(text)).toEqual([autolink, image]);
+    expect(selectEvidencePassages(text, 'traceback keyerror').excerpts).toContain(image);
+    expect(rankEvidencePassages(text, 'install guide').some((candidate) => candidate.text.includes(autolink))).toBe(true);
+  });
+
+  it('handles a long malformed run of angle brackets quickly', () => {
+    const text = '<'.repeat(50_000) + 'a';
+    const started = performance.now();
+    expect(splitEvidenceParagraphs(text)).toEqual([text]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it.each([
     'Set required = True, default = None when configuring this group.',
     'assignee = None\nclosed_at = calculate_deadline()',

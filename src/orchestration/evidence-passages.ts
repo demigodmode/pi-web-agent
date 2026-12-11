@@ -29,9 +29,14 @@ function isMetadataRecord(paragraph: string): boolean {
 
 const ATX_HEADING = /^\s{0,3}#{1,6}\s/;
 
-// Closing or opening tags left behind by collapsed HTML (e.g. "</p></details>") carry no text to quote.
+// Structural HTML left behind by collapsed pages (e.g. "</p></details>"). Only these tags are removed, so
+// autolinks and images with alt text still count as content. Each match is anchored on a tag name, so it stays linear.
+const STRUCTURAL_TAG = /<\/?(?:p|div|details|summary|br|hr|li|ul|ol|span|sup|sub|table|thead|tbody|tr|td|th|blockquote|pre|center|section|article)(?:\s[^<>]*)?\/?>/gi;
+
 function isTagOnly(paragraph: string): boolean {
-  return !/^\s*(?:`{3,}|~{3,})/.test(paragraph) && !paragraph.replace(/<\/?[a-z][^>]*>/gi, '').trim();
+  if (/^\s*(?:`{3,}|~{3,})/.test(paragraph)) return false;
+  const rest = paragraph.replace(STRUCTURAL_TAG, ' ');
+  return rest !== paragraph && !rest.trim();
 }
 
 export function splitEvidenceParagraphs(text: string): string[] {
