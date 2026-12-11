@@ -17,7 +17,7 @@ const KNOWN_KEYS = new Set([
 
 export function isMarkdownName(name: string): boolean {
   const base = (name.split('/').pop() ?? '').toLowerCase();
-  return /\.(?:md|markdown|mdx)$/.test(base) || MARKDOWN_FILE_NAMES.has(base);
+  return /\.(?:md|markdown|mdown|mkd|mkdn|mdx)$/.test(base) || MARKDOWN_FILE_NAMES.has(base);
 }
 
 function keyOf(line: string): string | undefined {
@@ -36,9 +36,13 @@ function blockLines(block: string): string[] | undefined {
 
 // Quoted values keep everything inside the quotes; plain values lose a trailing ` # comment`.
 function scalar(value: string): string {
-  const quoted = value.match(/^(["'])(.*?)\1(?:[ \t]+#.*)?$/);
-  if (quoted) return quoted[2]!.trim();
-  return value.replace(/[ \t]+#.*$/, '').trim();
+  const double = value.match(/^"((?:[^"\\]|\\.)*)"(?:[ \t]+#.*)?$/);
+  if (double) return double[1]!.replace(/\\(.)/g, '$1').trim();
+  const single = value.match(/^'((?:[^']|'')*)'(?:[ \t]+#.*)?$/);
+  if (single) return single[1]!.replace(/''/g, "'").trim();
+  // indexOf-style search, not a backtracking regex: titles can sit on very long lines.
+  const comment = value.search(/[ \t]#/);
+  return (comment < 0 ? value : value.slice(0, comment)).trim();
 }
 
 function declaredTitleOf(lines: string[]): string | undefined {

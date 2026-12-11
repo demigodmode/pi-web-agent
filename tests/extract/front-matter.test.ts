@@ -80,10 +80,22 @@ describe('splitFrontMatter', () => {
   it('matches the title key regardless of case', () => {
     expect(splitFrontMatter('---\nTitle: Coverage\n---\nBody\n').declaredTitle).toBe('Coverage');
   });
+
+  it('keeps escaped quotes inside a quoted title', () => {
+    expect(splitFrontMatter('---\ntitle: "Press \\" # then continue"\n---\nBody\n').declaredTitle).toBe('Press " # then continue');
+    expect(splitFrontMatter("---\ntitle: 'It''s here' # note\n---\nBody\n").declaredTitle).toBe("It's here");
+  });
+
+  it('handles a long run of spaces in an unquoted title quickly', () => {
+    const started = Date.now();
+    const title = `Coverage${' '.repeat(200_000)}x`;
+    expect(splitFrontMatter(`---\ntitle: ${title}\n---\nBody\n`).declaredTitle).toBe(title);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('isMarkdownName', () => {
-  it.each(['guide.md', 'docs/Guide.MDX', 'page.markdown', 'llms.txt', 'docs/llms-full.txt', 'README.md'])('recognises %s', (name) => {
+  it.each(['guide.md', 'docs/Guide.MDX', 'page.markdown', 'llms.txt', 'docs/llms-full.txt', 'README.md', 'README.mdown', 'notes.mkd'])('recognises %s', (name) => {
     expect(isMarkdownName(name)).toBe(true);
   });
 

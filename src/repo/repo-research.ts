@@ -188,9 +188,12 @@ function searchResponse(meta: RepoMeta, search: RepoSearchResult, overview: Repo
   }
   // The README only fills in when the code search found little (#70).
   if (search.files.length < 2 && overview) {
-    if (overview.readme && overview.readmePath) {
+    const readmeText = overview.readme && overview.readmePath
+      ? splitFrontMatter(overview.readme, isMarkdownName(overview.readmePath) ? 'markdown' : 'text').prose
+      : '';
+    // A README that is only front matter has nothing to add.
+    if (overview.readme && overview.readmePath && readmeText.trim()) {
       if (overview.readme.length > README_EXCERPT_CHARS) selectionOmitted = true;
-      const readmeText = splitFrontMatter(overview.readme, isMarkdownName(overview.readmePath) ? 'markdown' : 'text').prose;
       const readme = safeSlice(readmeText, README_EXCERPT_CHARS);
       const prefix = `${overview.readmePath}:\n`;
       const included = appendPlain(`${prefix}${readme}`);
