@@ -16,7 +16,6 @@ The format is intentionally simple and release-oriented.
 - `web_explore` now shows up in the tool list of pi's default system prompt (#153).
 - A configured browser path that doesn't exist is now reported when a search result needs the browser, not only for pasted links (#123).
 - Queries in Japanese, Chinese and other scripts written without spaces now find relevant sections and answer passages (#141).
-- Markdown pages with YAML front matter (VitePress docs and the like) no longer get the front matter as their source title. The `title:` field is used, or the first heading when there isn't one (#144).
 - Markdown front matter no longer shows up as a page's title or as a finding in `web_explore` (#144).
 
 ### Breaking
