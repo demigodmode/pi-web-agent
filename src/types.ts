@@ -42,7 +42,9 @@ export type FailureKind =
   | 'bad_response'
   | 'bad_request'
   | 'config_global'
-  | 'guard_refused';
+  | 'guard_refused'
+  /** The site refuses automated reads by policy (Reddit #149). Never escalates, never falls back. */
+  | 'site_blocks_automation';
 
 export type FailureInfo = {
   kind: FailureKind;

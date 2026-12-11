@@ -8,6 +8,8 @@ import type { WebFetchResponse, WebSearchResponse } from '../../src/types.js';
 import { chainSearch, withSearchPolicy } from '../../src/backends/fallback-policy.js';
 import { createProviderHealth } from '../../src/backends/provider-health.js';
 import extension from '../../src/extension.js';
+import { DEFAULT_BACKEND_CONFIG } from '../../src/backends/config.js';
+import { serializeExploreResult } from '../../src/tools/serialize-explore-result.js';
 
 describe('research workflow composition', () => {
   it('resolves three worker headless candidates after one successful escalation', async () => {
@@ -299,6 +301,69 @@ describe('research workflow composition', () => {
     expect(result.decision.action).toBeDefined();
   });
 
+  describe('Reddit pages (#149)', () => {
+    const redditUrl = 'https://www.reddit.com/r/selfhosted/comments/abc/dash/';
+    const redditMessage = "Reddit blocks automated reads, so this page can't be read.";
+    const offlineBackends = (headlessFetch: ReturnType<typeof vi.fn>) => createBackendSet(DEFAULT_BACKEND_CONFIG, {
+      networkGuard: createNetworkGuard({}, { lookup: async () => [{ address: '93.184.216.34', family: 4 }] }),
+      createModelFetch: () => vi.fn() as never,
+      createHeadlessFetch: () => headlessFetch as never,
+      createGuardProxy: vi.fn(async () => {
+        throw new Error('tests must not start a real guard proxy');
+      }),
+      policy: { sleep: async () => undefined, random: () => 0 }
+    });
+
+    it('reports a pasted Reddit link once as a required source that could not be read, with no browser', async () => {
+      const globalFetch = vi.fn();
+      vi.stubGlobal('fetch', globalFetch);
+      const headlessFetch = vi.fn();
+      const backends = offlineBackends(headlessFetch);
+      const workflow = createResearchWorkflow({
+        search: async () => ({ status: 'ok', results: [], metadata: { backend: 'duckduckgo', cacheHit: false } }),
+        fetchPage: backends.fetchPage,
+        headlessFetch: backends.headlessFetch
+      });
+      try {
+        const webExplore = createWebExploreTool({ explore: workflow.run });
+        const response = await webExplore({ query: `Summarize ${redditUrl}` });
+        const text = serializeExploreResult(response);
+
+        expect(response.requiredSourceFailures).toEqual([
+          expect.objectContaining({ url: 'https://www.reddit.com/r/selfhosted/comments/abc/dash', code: 'SITE_BLOCKS_AUTOMATION', message: redditMessage, reason: 'read-failed' })
+        ]);
+        expect(text.split(redditMessage)).toHaveLength(2);
+        expect(headlessFetch).not.toHaveBeenCalled();
+        expect(globalFetch).not.toHaveBeenCalled();
+      } finally {
+        await workflow.close();
+        await backends.close();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('never fetches or browses a Reddit search result', async () => {
+      const fetchPage = vi.fn();
+      const headlessFetch = vi.fn();
+      const workflow = createResearchWorkflow({
+        search: async () => ({
+          status: 'ok',
+          results: [{ title: 'Reddit thread', url: redditUrl, snippet: 'People recommend dash.' }],
+          metadata: { backend: 'duckduckgo', cacheHit: false }
+        }),
+        fetchPage,
+        headlessFetch
+      });
+      try {
+        await workflow.run({ query: 'best self-hosted dashboard' });
+        expect(fetchPage).not.toHaveBeenCalledWith(expect.objectContaining({ url: redditUrl }));
+        expect(headlessFetch).not.toHaveBeenCalled();
+      } finally {
+        await workflow.close();
+      }
+    });
+  });
+
   it('uses fetchPage for direct urls before relying on search', async () => {
     const fetchPage = vi.fn(async ({ url }) => ({
       status: 'ok' as const,
@@ -528,7 +593,7 @@ describe('research workflow composition', () => {
     const search = vi.fn(async () => ({
       status: 'ok' as const,
       results: [
-        { title: 'User discussion', url: 'https://reddit.com/r/react/comments/123', snippet: 'User experience' },
+        { title: 'User discussion', url: 'https://forum.example.com/t/react-api/123', snippet: 'User experience' },
         { title: 'Issue discussion', url: 'https://github.com/facebook/react/issues/456', snippet: 'User experience' }
       ],
       metadata: { backend: 'duckduckgo' as const, cacheHit: false }
@@ -561,7 +626,7 @@ describe('research workflow composition', () => {
     const search = vi.fn(async () => ({
       status: 'ok' as const,
       results: [
-        { title: 'User discussion', url: 'https://reddit.com/r/react/comments/123', snippet: 'User experience' },
+        { title: 'User discussion', url: 'https://forum.example.com/t/react-api/123', snippet: 'User experience' },
         { title: 'Issue discussion', url: 'https://github.com/facebook/react/issues/456', snippet: 'User experience' }
       ],
       metadata: { backend: 'duckduckgo' as const, cacheHit: false }
@@ -586,7 +651,7 @@ describe('research workflow composition', () => {
     const search = vi.fn(async () => ({
       status: 'ok' as const,
       results: [
-        { title: 'User discussion', url: 'https://reddit.com/r/react/comments/123', snippet: 'User experience' },
+        { title: 'User discussion', url: 'https://forum.example.com/t/react-api/123', snippet: 'User experience' },
         { title: 'Issue discussion', url: 'https://github.com/facebook/react/issues/456', snippet: 'User experience' }
       ],
       metadata: { backend: 'duckduckgo' as const, cacheHit: false }
