@@ -328,6 +328,8 @@ describe('http fetch plain text and markdown', () => {
     expect(excerpts.length).toBeGreaterThan(0);
     expect(excerpts.length).toBeLessThanOrEqual(3);
     expect(excerpts.every((excerpt) => excerpt.length <= 900)).toBe(true);
+    expect(excerpts.reduce((total, excerpt) => total + excerpt.length, 0)).toBeGreaterThan(1500);
+    expect(excerpts.some((excerpt) => excerpt.includes("```ts [vitest.config.ts]\nimport { defineConfig } from 'vitest/config'"))).toBe(true);
     expect(excerpts.some((excerpt) => excerpt === 'Coverage' || excerpt === 'Coverage Providers')).toBe(false);
     expect(joined).toContain('Coverage\nVitest supports Native code coverage');
     expect(joined).toContain('Coverage Providers\nBoth `v8` and `istanbul` support are optional.');

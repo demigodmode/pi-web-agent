@@ -155,6 +155,15 @@ describe('section selection', () => {
     expect(result.text).toContain('The cancellation deadline is 14 days.');
   });
 
+  it('keeps markdown fences and line breaks when no terms match', () => {
+    const code = '```ts\nconst a = 1;\n\nconst b = 2;\n```';
+    const result = selectRelevantContent({
+      source: `# Guide\n\nIntro line.\n\n${code}`,
+      format: 'markdown', query: 'refund', maxLength: 4000
+    });
+    expect(result).toEqual({ text: `# Guide\n\nIntro line.\n\n${code}`, omitted: false, matched: false });
+  });
+
   it('returns the leading text when no terms match', () => {
     const result = selectRelevantContent({
       source: `<article><p>${'Generic information. '.repeat(300)}</p></article>`,

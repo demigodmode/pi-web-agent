@@ -214,7 +214,10 @@ export function selectRelevantContent({
   const ranked = windows.filter((window) => window.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index);
   if (ranked.length === 0) {
-    return { text: fullText.slice(0, maxLength), omitted: fullText.length > maxLength, matched: false };
+    // Markdown keeps its own text here. markdownSections joins each block's lines
+    // and splits at blank lines, which breaks fenced code before passages see it.
+    const leading = format === 'markdown' ? source.replace(/\r\n?/g, '\n') : fullText;
+    return { text: leading.slice(0, maxLength), omitted: leading.length > maxLength, matched: false };
   }
 
   const selected: Window[] = [];

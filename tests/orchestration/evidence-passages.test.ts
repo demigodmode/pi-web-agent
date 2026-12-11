@@ -57,7 +57,21 @@ describe('selectEvidencePassages', () => {
 
   it('keeps early substantive passages when nothing matches', () => {
     const result = selectEvidencePassages('First paragraph.\n\nSecond paragraph.', 'unrelated term');
-    expect(result.excerpts).toEqual(['First paragraph.', 'Second paragraph.']);
+    expect(result.excerpts).toEqual(['First paragraph.\n\nSecond paragraph.']);
+  });
+
+  it('packs early paragraphs in order when nothing matches, and keeps a fence whole', () => {
+    const code = '```ts\nconst coverage = { provider: "v8" };\n```';
+    const text = ['Intro line.', 'More intro.', code, `${'Long body text. '.repeat(40)}`, 'Tail.'].join('\n\n');
+    const result = selectEvidencePassages(text, 'unrelated term');
+    expect(result.excerpts[0]!.startsWith(`Intro line.\n\nMore intro.\n\n${code}\n\n`)).toBe(true);
+    expect(result.excerpts.every((excerpt) => excerpt.length <= 900)).toBe(true);
+  });
+
+  it('packs no-match paragraphs for ranking too, with the fence flagged as code', () => {
+    const code = '```ts\nconst x = 1;\n```';
+    const ranked = rankEvidencePassages(`Heading\n\nShort body.\n\n${code}`, 'unrelated term');
+    expect(ranked[0]).toMatchObject({ text: `Heading\nShort body.\n\n${code}`, codeBlock: true });
   });
 
   it('caps a long passage and reports truncation', () => {

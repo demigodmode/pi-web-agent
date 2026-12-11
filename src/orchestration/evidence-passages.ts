@@ -109,6 +109,10 @@ function isCodeBlock(paragraph: string): boolean {
   return /^\s*(?:`{3,}|~{3,})/.test(paragraph);
 }
 
+function hasFence(paragraph: string): boolean {
+  return /^\s*(?:`{3,}|~{3,})/m.test(paragraph);
+}
+
 function isBoilerplate(text: string): boolean {
   const words = termsOf(text);
   if (words.size > 0 && words.size <= 8 && [...words].every((word) => /^(?:home|docs?|blog|cookies?|privacy|sign|login|menu|navigation|terms?)$/.test(word))) return true;
@@ -145,14 +149,31 @@ function attachLeadIns(paragraphs: string[]): string[] {
   return attached;
 }
 
+// Only when no query term matches: order is all that's left, so consecutive paragraphs are
+// packed in document order up to MAX_PASSAGE_CHARS. A paragraph is never split across packs.
+function packInOrder(paragraphs: string[]): string[] {
+  const packs: string[] = [];
+  let current: string | undefined;
+  for (const paragraph of paragraphs) {
+    if (current !== undefined && codePointLength(current) + 2 + codePointLength(paragraph) <= MAX_PASSAGE_CHARS) {
+      current = `${current}\n\n${paragraph}`;
+      continue;
+    }
+    if (current !== undefined) packs.push(current);
+    current = paragraph;
+  }
+  if (current !== undefined) packs.push(current);
+  return packs;
+}
+
 export function rankEvidencePassages(text: string, query: string): PassageCandidate[] {
   const tokens = queryTokens(query);
   const terms = new Set(tokens.map((token) => token.toLowerCase()));
   const numbers = numericTokens(query);
   const properNames = new Set(tokens.filter((token) => /^\p{Lu}/u.test(token) && Array.from(token).length >= 3));
-  const candidates = attachLeadIns(splitEvidenceParagraphs(text)).flatMap((paragraph) => {
+  const score = (units: string[]) => units.flatMap((paragraph) => {
     // A heading can now lead into a fence, so look for the fence on any line.
-    const codeBlock = /^\s*(?:`{3,}|~{3,})/m.test(paragraph);
+    const codeBlock = hasFence(paragraph);
     return splitLongCandidate(paragraph).map((chunk) => {
       const chunkTerms = termsOf(chunk);
       const overlap = [...terms].filter((term) => chunkTerms.has(term)).length;
@@ -161,6 +182,9 @@ export function rankEvidencePassages(text: string, query: string): PassageCandid
       return { text: chunk, order: 0, score: overlap + numericBonus + properNameBonus, codeBlock };
     });
   }).map((candidate, order) => ({ ...candidate, order }));
+  const paragraphs = attachLeadIns(splitEvidenceParagraphs(text));
+  let candidates = score(paragraphs);
+  if (candidates.every((candidate) => candidate.score === 0)) candidates = score(packInOrder(paragraphs));
   const substantive = candidates.filter((candidate) => candidate.codeBlock || !isBoilerplate(candidate.text));
   const kept = substantive.length ? substantive : candidates.filter((candidate) => candidate.text.trim());
   return kept.sort((a, b) => b.score - a.score || a.order - b.order);
@@ -168,12 +192,14 @@ export function rankEvidencePassages(text: string, query: string): PassageCandid
 
 export function selectEvidencePassages(text: string, query: string) {
   const paragraphs = splitEvidenceParagraphs(text);
-  const parts = attachLeadIns(paragraphs).flatMap(splitLongPart);
+  const units = attachLeadIns(paragraphs);
   const terms = termsOf(query.replace(/https?:\/\/\S+/g, ''));
-  const ranked = parts.map((part, index) => {
+  const rank = (parts: string[]) => parts.map((part, index) => {
     const partTerms = termsOf(part);
     return { part, index, score: [...terms].filter((term) => partTerms.has(term)).length };
   }).sort((a, b) => b.score - a.score || a.index - b.index);
+  let ranked = rank(units.flatMap(splitLongPart));
+  if (ranked.every((candidate) => candidate.score === 0)) ranked = rank(packInOrder(units).flatMap(splitLongPart));
   const selected = ranked.slice(0, MAX_PASSAGES).sort((a, b) => a.index - b.index);
   const excerpts = selected.map(({ part }) => part.slice(0, MAX_PASSAGE_CHARS));
   return {
