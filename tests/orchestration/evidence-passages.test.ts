@@ -71,7 +71,7 @@ describe('selectEvidencePassages', () => {
   it('packs no-match paragraphs for ranking too, with the fence flagged as code', () => {
     const code = '```ts\nconst x = 1;\n```';
     const ranked = rankEvidencePassages(`Heading\n\nShort body.\n\n${code}`, 'unrelated term');
-    expect(ranked[0]).toMatchObject({ text: `Heading\nShort body.\n\n${code}`, codeBlock: true });
+    expect(ranked[0]).toMatchObject({ text: `Heading\n\nShort body.\n\n${code}`, codeBlock: true });
   });
 
   it('caps a long passage and reports truncation', () => {
@@ -92,7 +92,7 @@ describe('selectEvidencePassages', () => {
       'Home Docs Blog Cookies Privacy Sign in.'
     ].join('\n\n');
     const ranked = rankEvidencePassages(text, 'AcmeWidget API 1.5');
-    expect(ranked[0]).toMatchObject({ text: 'API version 1.5 added the Unicode parser for AcmeWidget.', order: 1, codeBlock: false });
+    expect(ranked[0]).toMatchObject({ text: 'API version 1.5 added the Unicode parser for AcmeWidget.', codeBlock: false });
   });
 
   it('preserves code provenance for every long fenced-code chunk', () => {
@@ -157,5 +157,62 @@ describe('selectEvidencePassages', () => {
     expect(result.excerpts.join('\n')).toContain('Real opening paragraph about setup.');
     expect(result.excerpts.join('\n')).toContain('Real second paragraph about options.');
     expect(result.excerpts.some((excerpt) => excerpt.includes('cookies'))).toBe(false);
+  });
+
+  it('scores a body on its own terms, without a heading above it adding them', () => {
+    const text = 'Install the coverage tool.\n\n## Provider\n\nInstall the coverage.';
+    const ranked = rankEvidencePassages(text, 'install coverage provider');
+    expect(ranked[0]?.text).toBe('Install the coverage tool.');
+  });
+
+  it.each([
+    ['यह क्या है।', 'Devanagari danda'],
+    ['هل هذا آمن؟', 'Arabic question mark'],
+    ['他说「这是最好的。」', 'CJK sentence inside quotes']
+  ])('does not treat a sentence ending in %s (%s) as a heading', (sentence) => {
+    const text = `${sentence}\n\nInstall the coverage tool now.`;
+    const ranked = rankEvidencePassages(text, 'coverage');
+    expect(ranked[0]?.text).toBe('Install the coverage tool now.');
+  });
+
+  it('keeps a real paragraph when the nav line above it is boilerplate', () => {
+    const text = 'Home Docs Cookies Privacy\n\nInstall with npm install vitest and run the tests.\n\nHistory of the project goes here and continues.';
+    const excerpts = selectEvidencePassages(text, 'unrelated term').excerpts.join('\n');
+    expect(excerpts).toContain('Install with npm install vitest and run the tests.');
+    expect(excerpts).not.toContain('Home Docs');
+  });
+
+  it('does not drop a pack whose paragraphs each pass the boilerplate check', () => {
+    const text = [
+      'Cookies expire after a day.',
+      'Preferences persist locally.',
+      'Plain detail about the setup. '.repeat(31).trim(),
+      'History of the team.'
+    ].join('\n\n');
+    const candidates = rankEvidencePassages(text, 'unrelated term');
+    expect(candidates.some((candidate) => candidate.text.includes('Cookies expire after a day.'))).toBe(true);
+  });
+
+  it('keeps a closing fence in the same candidate when a heading would push it over the cap', () => {
+    const code = `~~~ts\n${'x'.repeat(883)}\n~~~`;
+    expect(code.length).toBe(893);
+    const candidates = rankEvidencePassages(`## Example configuration\n\n${code}`, 'configuration');
+    const fenced = candidates.find((candidate) => candidate.text.includes('~~~ts'));
+    expect(fenced?.text.trimEnd().endsWith('~~~')).toBe(true);
+    expect(candidates.every((candidate) => candidate.text.length <= 900)).toBe(true);
+  });
+
+  it('keeps a heading line from joining a metadata record under it', () => {
+    const text = '# Issue\nassignee = None, closed_at = None\n\nThe parser fails on empty input.';
+    const paragraphs = splitEvidenceParagraphs(text);
+    expect(paragraphs.some((paragraph) => paragraph.includes('assignee'))).toBe(false);
+    expect(paragraphs).toContain('The parser fails on empty input.');
+  });
+
+  it('ignores the numbers inside a versioned URL when the rest of the query has none', () => {
+    const text = 'Welcome to the project.\n\nVersion 3 adds streaming support for large files.\n\nMore background about the team.';
+    const ranked = rankEvidencePassages(text, 'https://vitest.dev/3/guide');
+    expect(ranked[0]?.text.startsWith('Welcome to the project.')).toBe(true);
+    expect(ranked[0]?.text).toContain('More background about the team.');
   });
 });

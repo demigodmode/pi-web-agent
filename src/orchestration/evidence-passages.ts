@@ -27,6 +27,8 @@ function isMetadataRecord(paragraph: string): boolean {
   return recordKeys >= 2;
 }
 
+const ATX_HEADING = /^\s{0,3}#{1,6}\s/;
+
 export function splitEvidenceParagraphs(text: string): string[] {
   const paragraphs: string[] = [];
   let lines: string[] = [];
@@ -47,6 +49,11 @@ export function splitEvidenceParagraphs(text: string): string[] {
       flush();
       lines.push(line);
       fence = { marker: opening[1]![0] as '`' | '~', length: opening[1]!.length };
+    } else if (!fence && ATX_HEADING.test(line)) {
+      // A heading is its own paragraph, so the record filter never sees it joined to the lines under it.
+      flush();
+      lines.push(line);
+      flush();
     } else if (!line.trim() && !fence) {
       flush();
     } else {
@@ -59,19 +66,6 @@ export function splitEvidenceParagraphs(text: string): string[] {
 
 export function summarizeEvidence(text: string, query: string): string {
   return selectRelevantExcerpt(splitEvidenceParagraphs(text).join('\n\n'), query, 180);
-}
-
-function splitLongPart(part: string): string[] {
-  const chunks: string[] = [];
-  let rest = part;
-  while (rest.length > MAX_PASSAGE_CHARS) {
-    const boundary = Math.max(rest.lastIndexOf(' ', MAX_PASSAGE_CHARS), rest.lastIndexOf('\n', MAX_PASSAGE_CHARS));
-    const cut = boundary > MAX_PASSAGE_CHARS / 2 ? boundary : MAX_PASSAGE_CHARS;
-    chunks.push(rest.slice(0, cut).trim());
-    rest = rest.slice(cut).trim();
-  }
-  if (rest) chunks.push(rest);
-  return chunks;
 }
 
 function codePointLength(text: string): number {
@@ -97,8 +91,12 @@ function termsOf(text: string): Set<string> {
   return new Set(matchingTerms(text.normalize('NFC').toLowerCase(), 'passage'));
 }
 
+function stripUrls(text: string): string {
+  return text.replace(/https?:\/\/\S+/g, ' ');
+}
+
 function queryTokens(query: string): string[] {
-  return matchingTerms(query.replace(/https?:\/\/\S+/g, '').normalize('NFC'), 'query');
+  return matchingTerms(stripUrls(query).normalize('NFC'), 'query');
 }
 
 function numericTokens(text: string): Set<string> {
@@ -123,41 +121,48 @@ function isBoilerplate(text: string): boolean {
   return markers.filter((marker) => marker.test(text)).length >= 2;
 }
 
-// A heading or one-line label means nothing alone, so it travels with the paragraph after it.
+// A heading or one-line label means nothing alone, so it is given context when it is selected.
 const LEAD_IN_MAX_CHARS = 80;
-const ATX_HEADING = /^\s{0,3}#{1,6}\s/;
+// Sentence endings across scripts. Closing quotes and brackets are looked past first.
+const SENTENCE_END = /[.!?;:…。！？；：।؟։።။॥۔]$/;
+const CLOSERS = /[)\]"'”’」』»]+$/;
 
-// Short lines without sentence punctuation are headings in HTML text, which has no markup left.
 function isLeadIn(paragraph: string): boolean {
   if (isCodeBlock(paragraph) || paragraph.includes('\n')) return false;
   if (ATX_HEADING.test(paragraph)) return true;
-  return Array.from(paragraph).length <= LEAD_IN_MAX_CHARS && !/[.!?;:。！？；：…]$/.test(paragraph.trim());
+  return codePointLength(paragraph) <= LEAD_IN_MAX_CHARS && !SENTENCE_END.test(paragraph.trim().replace(CLOSERS, ''));
 }
 
-function attachLeadIns(paragraphs: string[]): string[] {
-  const attached: string[] = [];
-  let pending: string[] = [];
-  for (const paragraph of paragraphs) {
-    if (isLeadIn(paragraph)) {
-      pending.push(paragraph);
-      continue;
-    }
-    attached.push([...pending, paragraph].join('\n'));
-    pending = [];
-  }
-  if (pending.length) attached.push(pending.join('\n'));
-  return attached;
+// Boilerplate is judged on each original paragraph, before any context is added to it.
+// If every paragraph is boilerplate, they all stay, as before.
+function keptUnits(paragraphs: string[]): string[] {
+  const kept = paragraphs.filter((paragraph) => hasFence(paragraph) || !isBoilerplate(paragraph));
+  return kept.length ? kept : paragraphs;
+}
+
+// Heading context is attached after scoring, so a heading never adds terms to its body.
+// A heading takes the paragraph after it, a body takes the heading before it. The result
+// must fit the cap, or the context is dropped, so a fence is never split to make room.
+function withContext(units: string[], index: number): string {
+  const unit = units[index]!;
+  const before = index > 0 && !isLeadIn(unit) && isLeadIn(units[index - 1]!) ? units[index - 1]! : undefined;
+  const after = isLeadIn(unit) && index + 1 < units.length ? units[index + 1]! : undefined;
+  const attached = [before, unit, after].filter((part): part is string => part !== undefined).join('\n');
+  return codePointLength(attached) <= MAX_PASSAGE_CHARS ? attached : unit;
+}
+
+type Passage = { text: string; score: number; codeBlock: boolean };
+
+function passagesOf(units: string[], scoreOf: (text: string) => number): Passage[] {
+  return units.flatMap((unit, index) => {
+    const body = withContext(units, index);
+    if (body !== unit) return [{ text: body, score: scoreOf(unit), codeBlock: hasFence(body) }];
+    return splitLongCandidate(unit).map((chunk) => ({ text: chunk, score: scoreOf(chunk), codeBlock: hasFence(unit) }));
+  });
 }
 
 // Only when no query term matches: order is all that's left, so consecutive paragraphs are
 // packed in document order up to MAX_PASSAGE_CHARS. A paragraph is never split across packs.
-// Boilerplate paragraphs are dropped before packing so they never share a pack with real text.
-// Fences are kept, as the scored path does. If that leaves nothing, the unfiltered paragraphs stay.
-function packInOrder(paragraphs: string[]): string[] {
-  const kept = paragraphs.filter((paragraph) => hasFence(paragraph) || !isBoilerplate(paragraph));
-  return packParagraphs(kept.length ? kept : paragraphs);
-}
-
 function packParagraphs(paragraphs: string[]): string[] {
   const packs: string[] = [];
   let current: string | undefined;
@@ -173,42 +178,57 @@ function packParagraphs(paragraphs: string[]): string[] {
   return packs;
 }
 
+function packedPassages(units: string[], scoreOf: (text: string) => number): Passage[] {
+  return packParagraphs(units).flatMap((pack) => splitLongCandidate(pack).map((chunk) => ({
+    text: chunk, score: scoreOf(chunk), codeBlock: hasFence(pack)
+  })));
+}
+
+// The same passage can come from a heading and from its body. Keep one copy, with its best score.
+function withoutRepeats(passages: Passage[]): Passage[] {
+  const best = new Map<string, Passage>();
+  for (const passage of passages) {
+    const seen = best.get(passage.text);
+    if (!seen || passage.score > seen.score) best.set(passage.text, passage);
+  }
+  return [...best.values()];
+}
+
 export function rankEvidencePassages(text: string, query: string): PassageCandidate[] {
   const tokens = queryTokens(query);
   const terms = new Set(tokens.map((token) => token.toLowerCase()));
-  const numbers = numericTokens(query);
+  const numbers = numericTokens(stripUrls(query));
   const properNames = new Set(tokens.filter((token) => /^\p{Lu}/u.test(token) && Array.from(token).length >= 3));
-  const score = (units: string[]) => units.flatMap((paragraph) => {
-    // A heading can now lead into a fence, so look for the fence on any line.
-    const codeBlock = hasFence(paragraph);
-    return splitLongCandidate(paragraph).map((chunk) => {
-      const chunkTerms = termsOf(chunk);
-      const overlap = [...terms].filter((term) => chunkTerms.has(term)).length;
-      const numericBonus = [...numbers].filter((number) => numericTokens(chunk).has(number)).length;
-      const properNameBonus = [...properNames].filter((name) => new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(chunk)).length;
-      return { text: chunk, order: 0, score: overlap + numericBonus + properNameBonus, codeBlock };
-    });
-  }).map((candidate, order) => ({ ...candidate, order }));
-  const paragraphs = attachLeadIns(splitEvidenceParagraphs(text));
-  let candidates = score(paragraphs);
-  if (candidates.every((candidate) => candidate.score === 0)) candidates = score(packInOrder(paragraphs));
-  const substantive = candidates.filter((candidate) => candidate.codeBlock || !isBoilerplate(candidate.text));
-  const kept = substantive.length ? substantive : candidates.filter((candidate) => candidate.text.trim());
-  return kept.sort((a, b) => b.score - a.score || a.order - b.order);
+  const scoreOf = (chunk: string) => {
+    const chunkTerms = termsOf(chunk);
+    const overlap = [...terms].filter((term) => chunkTerms.has(term)).length;
+    const numericBonus = [...numbers].filter((number) => numericTokens(chunk).has(number)).length;
+    const properNameBonus = [...properNames].filter((name) => new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(chunk)).length;
+    return overlap + numericBonus + properNameBonus;
+  };
+  const units = keptUnits(splitEvidenceParagraphs(text));
+  let passages = passagesOf(units, scoreOf);
+  if (passages.every((passage) => passage.score === 0)) passages = packedPassages(units, scoreOf);
+  return withoutRepeats(passages)
+    .map((passage, order) => ({ ...passage, order }))
+    .sort((a, b) => b.score - a.score || a.order - b.order);
 }
 
 export function selectEvidencePassages(text: string, query: string) {
   const paragraphs = splitEvidenceParagraphs(text);
-  const units = attachLeadIns(paragraphs);
-  const terms = termsOf(query.replace(/https?:\/\/\S+/g, ''));
-  const rank = (parts: string[]) => parts.map((part, index) => {
-    const partTerms = termsOf(part);
-    return { part, index, score: [...terms].filter((term) => partTerms.has(term)).length };
-  }).sort((a, b) => b.score - a.score || a.index - b.index);
-  let ranked = rank(units.flatMap(splitLongPart));
-  if (ranked.every((candidate) => candidate.score === 0)) ranked = rank(packInOrder(units).flatMap(splitLongPart));
+  const units = keptUnits(paragraphs);
+  const terms = termsOf(stripUrls(query));
+  const scoreOf = (chunk: string) => {
+    const chunkTerms = termsOf(chunk);
+    return [...terms].filter((term) => chunkTerms.has(term)).length;
+  };
+  let passages = passagesOf(units, scoreOf);
+  if (passages.every((passage) => passage.score === 0)) passages = packedPassages(units, scoreOf);
+  const ranked = withoutRepeats(passages)
+    .map((passage, index) => ({ ...passage, index }))
+    .sort((a, b) => b.score - a.score || a.index - b.index);
   const selected = ranked.slice(0, MAX_PASSAGES).sort((a, b) => a.index - b.index);
-  const excerpts = selected.map(({ part }) => part.slice(0, MAX_PASSAGE_CHARS));
+  const excerpts = selected.map(({ text: part }) => part.slice(0, MAX_PASSAGE_CHARS));
   return {
     excerpts,
     truncated: ranked.length > MAX_PASSAGES || paragraphs.some((part) => part.length > MAX_PASSAGE_CHARS)

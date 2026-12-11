@@ -331,8 +331,8 @@ describe('http fetch plain text and markdown', () => {
     expect(excerpts.reduce((total, excerpt) => total + excerpt.length, 0)).toBeGreaterThan(1500);
     expect(excerpts.some((excerpt) => excerpt.includes("```ts [vitest.config.ts]\nimport { defineConfig } from 'vitest/config'"))).toBe(true);
     expect(excerpts.some((excerpt) => excerpt === 'Coverage' || excerpt === 'Coverage Providers')).toBe(false);
-    expect(joined).toContain('Coverage\nVitest supports Native code coverage');
-    expect(joined).toContain('Coverage Providers\nBoth `v8` and `istanbul` support are optional.');
+    expect(joined).toContain('Coverage\n\nVitest supports Native code coverage');
+    expect(joined).toContain('Coverage Providers\n\nBoth `v8` and `istanbul` support are optional.');
   });
 
   it('keeps the no-match HTML text for a URL-only read unchanged', async () => {
