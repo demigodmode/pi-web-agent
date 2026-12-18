@@ -163,3 +163,34 @@ describe('json provider cancellation', () => {
     expect(fetchImpl.mock.calls[1]).toEqual(['https://api.test/get', { signal: controller.signal }]);
   });
 });
+
+describe('json provider key safety', () => {
+  const SENTINEL = 'SENTINEL-KEY-7f3a\nTAIL-7f3a';
+
+  it('never echoes a key with an embedded newline from the native fetch header error', async () => {
+    const search = provider(fetch, {
+      apiKey: SENTINEL,
+      request: (query) => ({
+        url: 'https://api.test/search',
+        init: { method: 'POST', headers: { Authorization: `Bearer ${SENTINEL}` }, body: JSON.stringify({ query }) }
+      })
+    });
+
+    const result = await search({ query: 'q' });
+
+    expect(result).toMatchObject({ status: 'error', error: { code: 'FETCH_FAILED', failure: { kind: 'transient' } } });
+    expect(result.error?.message).toContain("can't be sent in a header");
+    expect(JSON.stringify(result)).not.toContain('SENTINEL');
+    expect(JSON.stringify(result)).not.toContain('TAIL-7f3a');
+  });
+
+  it('redacts the configured key from a transport error that does not use the header wording', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError(`connect failed for token ${SENTINEL}`);
+    });
+    const result = await provider(fetchImpl as unknown as typeof fetch, { apiKey: SENTINEL })({ query: 'q' });
+
+    expect(result.error?.message).toBe('Exa search request failed: connect failed for token [redacted]');
+    expect(JSON.stringify(result)).not.toContain('SENTINEL');
+  });
+});

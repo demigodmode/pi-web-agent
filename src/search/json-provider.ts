@@ -1,3 +1,4 @@
+import { describeTransportError } from '../backends/transport-error.js';
 import { classifyHttpFailure, readResponseParts, type ClassifiedProvider, type EnvelopeFailure } from '../backends/provider-failure.js';
 import { buildSearchPresentation } from '../presentation/search-presentation.js';
 import type { FailureInfo, SearchInput, SearchProviderName, SearchResult, WebSearchResponse } from '../types.js';
@@ -72,7 +73,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
       // No init for plain GETs, so callers and tests see fetch(url) exactly.
       response = await (requestInit ? fetchImpl(url, requestInit) : fetchImpl(url));
     } catch (thrown) {
-      const message = options.transportFailureMessage ?? (thrown instanceof Error ? thrown.message : String(thrown));
+      const message = options.transportFailureMessage ?? describeTransportError(thrown, [options.apiKey]);
       return error('FETCH_FAILED', `${label} search request failed: ${message}`, { kind: 'transient' });
     }
 
@@ -80,7 +81,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     try {
       parts = await readResponseParts(response);
     } catch (thrown) {
-      const message = options.transportFailureMessage ?? (thrown instanceof Error ? thrown.message : String(thrown));
+      const message = options.transportFailureMessage ?? describeTransportError(thrown, [options.apiKey]);
       return error('FETCH_FAILED', `${label} search response could not be read: ${message}`, { kind: 'transient' });
     }
     if (!response.ok) {

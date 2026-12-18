@@ -1,6 +1,7 @@
 import { resolveSearchBaseUrl, type BackendConfig, type FirecrawlOptions, type SearxngOptions } from './config.js';
 import { BROWSER_PATH_CONFIG_KEY, BROWSER_PATH_ENV, type BrowserResolutionResult } from '../fetch/browser-resolution.js';
 import { classifyEnvelopeFailure } from './provider-failure.js';
+import { credentialEnvValues, describeTransportError } from './transport-error.js';
 import { createParallelSearchTool } from '../search/parallel.js';
 import { createKeenableSearchTool } from '../search/keenable.js';
 import { createContextSearchTool } from '../search/context.js';
@@ -14,8 +15,8 @@ function withTimeout(timeoutMs: number) {
   return { signal: controller.signal, done: () => clearTimeout(timeout) };
 }
 
-function message(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
+function message(error: unknown, extraSecrets: readonly (string | undefined)[] = []) {
+  return describeTransportError(error, [...credentialEnvValues(), ...extraSecrets]);
 }
 
 function braveDoctorUrl() {
@@ -473,7 +474,7 @@ export async function checkBackendHealth(
       });
       lines.push(response.ok ? 'fetch backend: firecrawl ok' : `fetch backend: firecrawl warning (HTTP ${response.status})`);
     } catch (error) {
-      lines.push(`fetch backend: firecrawl warning (${message(error)})`);
+      lines.push(`fetch backend: firecrawl warning (${message(error, [config.fetch.apiKey])})`);
     } finally {
       timeout.done();
     }

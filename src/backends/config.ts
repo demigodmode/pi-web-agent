@@ -294,6 +294,23 @@ export function usableSearchProviders(
   search: SearchBackendConfig,
   env: NodeJS.ProcessEnv = process.env
 ): SearchProviderName[] {
+  return listSearchProviders(search, env, false);
+}
+
+/**
+ * What the fanout settings picker offers: the usable providers plus opt-in providers that are
+ * configured (keyed, or keyless Parallel) but not yet selected or listed. Execution and the
+ * implicit fanout set still come from usableSearchProviders, so offering one here changes nothing
+ * until the user includes it.
+ */
+export function fanoutPickerProviders(
+  search: SearchBackendConfig,
+  env: NodeJS.ProcessEnv = process.env
+): SearchProviderName[] {
+  return listSearchProviders(search, env, true);
+}
+
+function listSearchProviders(search: SearchBackendConfig, env: NodeJS.ProcessEnv, includeUnlistedOptIn: boolean): SearchProviderName[] {
   // Match the provider implementations, which treat a blank/whitespace key as unconfigured.
   const usable: SearchProviderName[] = ['duckduckgo']; // keyless, always usable
   if (resolveSearchBaseUrl(search, 'searxng')) usable.push('searxng');
@@ -301,15 +318,19 @@ export function usableSearchProviders(
   if (env.PI_WEB_AGENT_BRAVE_API_KEY?.trim()) usable.push('brave');
   if (env.YDC_API_KEY?.trim()) usable.push('youcom');
   if (env.EXA_API_KEY?.trim()) usable.push('exa');
-  if (env.CONTEXT_DEV_API_KEY?.trim() && (search.provider === 'context' || search.fanout?.providers?.includes('context'))) usable.push('context');
+  if (env.CONTEXT_DEV_API_KEY?.trim() && optInSelected(search, 'context', includeUnlistedOptIn)) usable.push('context');
   if (env.TAVILY_API_KEY?.trim()) usable.push('tavily');
   if (resolveSearchBaseUrl(search, 'google-serp') && env.PI_WEB_AGENT_GOOGLE_SERP_API_KEY?.trim()) usable.push('google-serp');
   // Parallel is keyless but opt-in: existing implicit fanout sets must stay unchanged.
-  if (search.provider === 'parallel' || search.fanout?.providers?.includes('parallel')) usable.push('parallel');
+  if (optInSelected(search, 'parallel', includeUnlistedOptIn)) usable.push('parallel');
   // Keenable is opt-in: only usable when explicitly selected and keyed, so implicit fanout sets stay unchanged.
-  if (env.KEENABLE_API_KEY?.trim() && (search.provider === 'keenable' || search.fanout?.providers?.includes('keenable'))) usable.push('keenable');
-  if (env.PI_WEB_AGENT_FIRECRAWL_API_KEY?.trim() && (search.provider === 'firecrawl' || search.fanout?.providers?.includes('firecrawl'))) usable.push('firecrawl');
+  if (env.KEENABLE_API_KEY?.trim() && optInSelected(search, 'keenable', includeUnlistedOptIn)) usable.push('keenable');
+  if (env.PI_WEB_AGENT_FIRECRAWL_API_KEY?.trim() && optInSelected(search, 'firecrawl', includeUnlistedOptIn)) usable.push('firecrawl');
   return usable;
+}
+
+function optInSelected(search: SearchBackendConfig, provider: SearchProviderName, includeUnlisted: boolean): boolean {
+  return includeUnlisted || search.provider === provider || !!search.fanout?.providers?.includes(provider);
 }
 
 /**
