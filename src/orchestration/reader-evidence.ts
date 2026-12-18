@@ -1,6 +1,5 @@
-import { selectRelevantExcerpt } from '../extract/section-selector.js';
 import type { WebFetchResponse } from '../types.js';
-import { rankEvidencePassages, splitEvidenceParagraphs } from './evidence-passages.js';
+import { summarizeEvidence, rankEvidencePassages, splitEvidenceParagraphs } from './evidence-passages.js';
 import type { ResearchEvidence } from './research-types.js';
 import { classifySourceProfile } from './source-profile.js';
 import { detectAgentDirectedParagraphs } from '../safety/agent-directed.js';
@@ -15,7 +14,7 @@ export function readerEvidence(result: WebFetchResponse, query: string, requeste
     ...(requestedUrl ? { requestedUrl } : {}),
     method: result.metadata.method,
     sourceKind: classifySourceProfile(result.url).sourceKind,
-    summary: selectRelevantExcerpt(text, query, 180),
+    summary: summarizeEvidence(text, query),
     supports: splitEvidenceParagraphs(text),
     resultCandidates: rankEvidencePassages(text, query),
     readerDocument: text,

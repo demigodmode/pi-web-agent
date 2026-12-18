@@ -42,6 +42,8 @@ export type ResearchEvidence = {
 export type ResearchGap = {
   kind: 'needs-more-evidence' | 'conflict' | 'fetch-failed';
   message: string;
+  /** Kept for a read a site refused (site_blocks_automation), so it is counted but not called unreadable (#149). */
+  failure?: FailureInfo;
 };
 
 export type ResearchLowValueOutcome = {
@@ -86,6 +88,8 @@ export type ResearchRunMetadata = {
   budget?: ResearchBudgetSnapshot;
   requiredSourceFailures?: RequiredSourceFailure[];
   executedQueries?: string[];
+  /** Reads a site refused because it blocks automated reads (#149). */
+  siteBlockedReads?: number;
   /** Final rule-detected task gaps; excludes historical page failures. */
   openGaps?: string[];
   /** Unexecuted, rule-based proposals for the caller. */

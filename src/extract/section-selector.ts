@@ -1,4 +1,5 @@
 import { JSDOM } from 'jsdom';
+import { matchingTerms } from './matching-terms.js';
 
 export type SelectionFormat = 'html' | 'markdown' | 'text';
 export type SectionSelection = { text: string; anchor?: string; omitted: boolean; matched: boolean };
@@ -18,16 +19,15 @@ function clean(text: string): string {
 
 function queryTerms(query: string): string[] {
   const withoutUrls = query.replace(/https?:\/\/\S+/gi, ' ');
-  return [...new Set((withoutUrls.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+  return [...new Set(matchingTerms(withoutUrls.toLowerCase(), 'section')
     .filter((term) => !STOPWORDS.has(term)))];
 }
 
 function scoreText(text: string, terms: string[], allowPartialMatch = false): number {
   const normalized = text.toLowerCase();
-  const words = new Set(normalized.match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+  const words = new Set(matchingTerms(normalized, 'section'));
   return terms.reduce((score, term) => score + Number(
     words.has(term) ||
-    (/\p{Script=Han}/u.test(term) && normalized.includes(term)) ||
     (allowPartialMatch && normalized.includes(term))
   ), 0);
 }
@@ -214,7 +214,11 @@ export function selectRelevantContent({
   const ranked = windows.filter((window) => window.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index);
   if (ranked.length === 0) {
-    return { text: fullText.slice(0, maxLength), omitted: fullText.length > maxLength, matched: false };
+    // Markdown keeps its own text here. markdownSections joins each block's lines
+    // and splits at blank lines, which breaks fenced code before passages see it.
+    // Leading blank lines would use up the budget before any text, so they go first.
+    const leading = format === 'markdown' ? source.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '') : fullText;
+    return { text: leading.slice(0, maxLength), omitted: leading.length > maxLength, matched: false };
   }
 
   const selected: Window[] = [];

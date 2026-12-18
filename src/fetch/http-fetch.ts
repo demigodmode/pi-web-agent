@@ -3,7 +3,8 @@ import { clipCodePoints, codePoints } from '../results/content-length.js';
 import { selectRelevantContent } from '../extract/section-selector.js';
 import { detectAgentDirectedParagraphs, finalUrlAgentFileNote } from '../safety/agent-directed.js';
 import { hasBotCheckContent } from '../extract/bot-check.js';
-import { RedirectError } from './guarded-fetch.js';
+import { isMarkdownName, splitFrontMatter } from '../extract/front-matter.js';
+import { RedirectError, RefusedUrlError } from './guarded-fetch.js';
 import { findGuardError } from './network-guard.js';
 import { targetStatusFailure, targetStatusMayNeedHeadless, targetStatusMessage } from './target-status.js';
 import { PAGE_FETCH_TIMEOUT_MS, abortError, requestSignal, throwIfAborted } from '../abort.js';
@@ -32,7 +33,6 @@ const PLAIN_TEXT_TYPES = new Set(['text/plain', 'text/markdown', 'text/x-markdow
 // Enough for a large llms-full.txt; anything past this is cut and reported as retrievalCut.
 const PLAIN_TEXT_MAX_BYTES = 2 * 1024 * 1024;
 const PLAIN_TEXT_MAX_CHARS = 4000;
-const MARKDOWN_FILE_NAMES = new Set(['llms.txt', 'llms-full.txt']);
 
 function mediaType(contentType: string): string {
   return (contentType.split(';')[0] ?? '').trim().toLowerCase();
@@ -54,13 +54,14 @@ function lastPathSegment(url: string): string | undefined {
 function plainFormat(contentType: string, url: string): 'markdown' | 'text' {
   const type = mediaType(contentType);
   if (type === 'text/markdown' || type === 'text/x-markdown') return 'markdown';
-  const name = lastPathSegment(url)?.toLowerCase() ?? '';
-  return /\.(?:md|markdown|mdx)$/.test(name) || MARKDOWN_FILE_NAMES.has(name) ? 'markdown' : 'text';
+  return isMarkdownName(lastPathSegment(url) ?? '') ? 'markdown' : 'text';
 }
 
-function plainTitle(text: string, url: string): string | undefined {
-  for (const line of text.split('\n', 30)) {
-    const heading = line.match(/^\s{0,3}#\s+(.+?)\s*#*\s*$/)?.[1];
+function plainTitle(text: string, url: string, format: 'markdown' | 'text'): string | undefined {
+  const { declaredTitle, prose } = splitFrontMatter(text, format);
+  if (declaredTitle) return declaredTitle;
+  for (const line of prose.split('\n', 30)) {
+    const heading = line.match(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/)?.[1];
     if (heading) return heading;
   }
   return lastPathSegment(url);
@@ -230,6 +231,9 @@ export function createHttpFetcher({
       response = await fetchImpl(url, { signal: requestAbort });
     } catch (error) {
       if (signal?.aborted) throw abortError();
+      if (error instanceof RefusedUrlError) {
+        return { status: 'error', url, metadata: { method: 'http', cacheHit: false }, error: error.refusal };
+      }
       const blocked = findGuardError(error);
       if (blocked) {
         return {
@@ -305,22 +309,23 @@ export function createHttpFetcher({
     }
 
     const text = raw.replace(/\r\n?/g, '\n');
-    if (!text.trim()) {
+    const finalUrl = response.url || url;
+    const format = plainFormat(contentType, finalUrl);
+    const note = finalUrlAgentFileNote(finalUrl);
+    const { prose } = splitFrontMatter(text, format);
+    if (!prose.trim()) {
       return {
         status: 'unsupported', url: response.url, metadata: { method: 'http', cacheHit: false, contentType },
         error: { code: 'EMPTY_BODY', message: 'The page returned no text.' }
       };
     }
 
-    const finalUrl = response.url || url;
-    const format = plainFormat(contentType, finalUrl);
-    const note = finalUrlAgentFileNote(finalUrl);
     const selection = query
-      ? selectRelevantContent({ source: text, format, query, maxLength: PLAIN_TEXT_MAX_CHARS })
+      ? selectRelevantContent({ source: prose, format, query, maxLength: PLAIN_TEXT_MAX_CHARS })
       : undefined;
     const content = {
-      title: plainTitle(text, finalUrl),
-      text: selection?.text ?? clipCodePoints(text, PLAIN_TEXT_MAX_CHARS),
+      title: plainTitle(text, finalUrl, format),
+      text: selection?.text ?? clipCodePoints(prose, PLAIN_TEXT_MAX_CHARS),
       sourceSafety: {
         flaggedParagraphs: note ? [] : detectAgentDirectedParagraphs(text, format),
         agentNotes: note ? [note] : []
@@ -336,7 +341,7 @@ export function createHttpFetcher({
         method: 'http', cacheHit: false, contentType,
         retrievalCut: body.cut,
         selectionOmitted: selection?.omitted ?? false,
-        truncated: selection ? selection.omitted : codePoints(text) >= PLAIN_TEXT_MAX_CHARS
+        truncated: selection ? selection.omitted : codePoints(prose) >= PLAIN_TEXT_MAX_CHARS
       }
     };
   };

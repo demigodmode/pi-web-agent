@@ -1,3 +1,14 @@
+import type { WebExploreResponse } from '../types.js';
+
+export function formatCitedFinding(text: string, ids: readonly string[], evidence: WebExploreResponse['evidence']): string {
+  if (!ids.length) return text;
+  // A URL inside the quote may point somewhere other than the page we read.
+  const urls = /https?:\/\//i.test(text)
+    ? ids.flatMap(id => evidence?.find(source => source.id === id)?.url ?? [])
+    : [];
+  return `[${ids.join(', ')}] ${urls.length ? `From ${urls.join(', ')}\n  ` : ''}${text}`;
+}
+
 const HEADING_QUERY_LIMIT = 96;
 
 /** Ends a message with a period unless it already ends in sentence punctuation. */

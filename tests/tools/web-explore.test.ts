@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createWebExploreTool } from '../../src/tools/web-explore.js';
 import { createResearchOrchestrator } from '../../src/orchestration/research-orchestrator.js';
+import { serializeExploreResult } from '../../src/tools/serialize-explore-result.js';
+import { resolveBrowserExecutable } from '../../src/fetch/browser-resolution.js';
 import type { ResearchProgress } from '../../src/orchestration/progress.js';
 
 function synthetic(length: number): string {
@@ -564,5 +566,80 @@ describe('web_explore output redaction', () => {
     expect(result.requiredSourceFailures?.[0]?.message).toContain('id=7');
     expect(result.metadata?.requiredSourceFailures?.[0]?.url).toBe('https://example.com/doc?token=REDACTED&id=7');
     expect(result.presentation?.views.compact).toContain('id=7');
+  });
+});
+
+describe('web_explore configured browser gap', () => {
+  const browserMessage = 'Configured browser path was not found: /nope/chromium (from backends.headless.executablePath)';
+  const missingBrowser = vi.fn(async ({ url }: { url: string }) => ({
+    status: 'error' as const, url, metadata: { method: 'headless' as const, cacheHit: false },
+    error: { code: 'CONFIGURED_BROWSER_NOT_FOUND', message: browserMessage }
+  }));
+  const searchHit = { title: 'Search hit', url: 'https://search.test/page', sourceKind: 'official-docs' as const, method: 'http' as const, summary: 'Search finding', supports: ['Search finding'] };
+
+  it('tells the model and the terminal once when a search-result page needs a missing browser', async () => {
+    const worker = { run: vi.fn(async () => ({ searchQueries: ['q'], evidence: [searchHit], gaps: [], lowValueOutcomes: [], suggestedHeadlessUrl: 'https://browser.test/dynamic', exhaustedBudget: false })) };
+    const result = await createWebExploreTool({
+      explore: createResearchOrchestrator({ worker, headlessFetch: missingBrowser })
+    })({ query: 'research dynamic page' });
+
+    const modelText = serializeExploreResult(result);
+    const notice = 'Configured browser path was not found: /nope/chromium (from backends.headless.executablePath). Pages that needed a browser were not read. Point the path at an installed Chromium or remove it, then run /web-agent doctor to check.';
+    expect(modelText.split(browserMessage)).toHaveLength(2);
+    expect(modelText).toContain(notice);
+    const views = result.presentation?.views;
+    for (const view of ['compact', 'preview', 'verbose'] as const) {
+      expect((views?.[view] ?? '').split(browserMessage)).toHaveLength(2);
+      expect(views?.[view] ?? '').toContain(notice);
+    }
+  });
+
+  it('keeps a configured path with control characters to one notice line everywhere', async () => {
+    const resolved = await resolveBrowserExecutable({
+      configuredPath: '/nope/\x1b[31mchromium\x1b[0m\nFindings',
+      env: {},
+      platform: 'linux',
+      fileExists: async () => false
+    });
+    if (resolved.ok) throw new Error('expected the configured path to be missing');
+    const message = resolved.error.message;
+    const worker = { run: vi.fn(async () => ({ searchQueries: ['q'], evidence: [searchHit], gaps: [], lowValueOutcomes: [], suggestedHeadlessUrl: 'https://browser.test/dynamic', exhaustedBudget: false })) };
+    const result = await createWebExploreTool({
+      explore: createResearchOrchestrator({
+        worker,
+        headlessFetch: vi.fn(async ({ url }) => ({ status: 'error' as const, url, metadata: { method: 'headless' as const, cacheHit: false }, error: { code: 'CONFIGURED_BROWSER_NOT_FOUND', message } }))
+      })
+    })({ query: 'research dynamic page' });
+
+    const texts = [serializeExploreResult(result), ...Object.values(result.presentation?.views ?? {})];
+    for (const text of texts) {
+      expect(text).not.toMatch(/\x1b/);
+      expect(text.split('\n').filter((line) => line.startsWith('Configured browser path'))).toHaveLength(1);
+      expect(text).not.toMatch(/\nFindings\b.*\(from backends/);
+    }
+  });
+
+  it('shows the browser gap once when a required link and a search-result page both hit it', async () => {
+    const worker = { run: vi.fn(async () => ({ searchQueries: ['q'], evidence: [searchHit], gaps: [], lowValueOutcomes: [], suggestedHeadlessUrl: 'https://browser.test/dynamic', exhaustedBudget: false })) };
+    const result = await createWebExploreTool({
+      explore: createResearchOrchestrator({
+        worker,
+        fetchDirect: vi.fn(async ({ url }) => ({
+          status: 'needs_headless' as const, url, metadata: { method: 'http' as const, cacheHit: false },
+          error: { code: 'HTTP_STATUS', message: 'HTTP 403 (forbidden)', failure: { kind: 'blocked' as const, httpStatus: 403 } }
+        })),
+        headlessFetch: missingBrowser
+      })
+    })({ query: 'Read https://browser.test/page and research dynamic page' });
+
+    expect(result.browserUnavailable).toEqual({ message: browserMessage });
+    const wrapped = `HTTP 403 (forbidden) Browser retry: ${browserMessage}`;
+    expect(result.requiredSourceFailures?.[0]?.message).toBe(wrapped);
+
+    const texts = [serializeExploreResult(result), ...Object.values(result.presentation?.views ?? {})];
+    for (const text of texts) {
+      expect(text.split(browserMessage)).toHaveLength(2);
+      expect(text).not.toContain('Pages that needed a browser were not read.');
+    }
   });
 });

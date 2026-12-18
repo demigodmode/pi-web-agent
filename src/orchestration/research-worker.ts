@@ -2,10 +2,10 @@ import { throwIfAborted } from '../abort.js';
 import { failureOf, isTerminalFailure } from '../backends/failure.js';
 import type { Attempt, ResearchFetchInput, SearchInput, WebFetchResponse, WebSearchResponse } from '../types.js';
 import { selectCandidates } from './candidate-selector.js';
+import { isRedditUrl } from '../fetch/reddit.js';
 import { providerFailures, userFixableSearchFailures } from '../backends/fallback-policy.js';
 import { classifySourceProfile } from './source-profile.js';
-import { selectRelevantExcerpt } from '../extract/section-selector.js';
-import { rankEvidencePassages, selectEvidencePassages } from './evidence-passages.js';
+import { summarizeEvidence, rankEvidencePassages, selectEvidencePassages } from './evidence-passages.js';
 import { readerEvidence } from './reader-evidence.js';
 import { isBotCheckContent } from '../extract/bot-check.js';
 import type { ResearchRunBudget } from './run-budget.js';
@@ -49,7 +49,7 @@ function evidenceFromFetch(fetched: WebFetchResponse, fallbackTitle: string, que
     url: fetched.url,
     sourceKind,
     method: fetched.metadata.method,
-    summary: selectRelevantExcerpt(content.text, query, 180),
+    summary: summarizeEvidence(content.text, query),
     supports: passages.excerpts,
     resultCandidates: rankEvidencePassages(content.text, query),
     ...(content.sectionAnchor ? { sectionAnchor: content.sectionAnchor } : {}),
@@ -98,6 +98,7 @@ export function createResearchWorker({
       budget,
       onProgress,
       onPartial,
+      onSkippedReddit,
       presentationStats
     }: {
       query: string;
@@ -107,6 +108,8 @@ export function createResearchWorker({
       budget?: ResearchRunBudget;
       onProgress?: (event: ResearchProgress) => void;
       onPartial?: (result: ResearchWorkerResult) => void;
+      /** Reddit hits this pass leaves unread, reported as soon as candidates are chosen (#149). */
+      onSkippedReddit?: (urls: string[]) => void;
       presentationStats?: PresentationStatsCollector;
     }): Promise<ResearchWorkerResult> {
       const activeSignal = budget?.signal ?? signal;
@@ -216,6 +219,8 @@ export function createResearchWorker({
         seenUrls: budget?.visitedUrls ?? new Set(evidence.map((item) => item.url)),
         maxCandidates: maxFetches
       });
+      const skippedRedditUrls = [...new Set(searchResult.results.map((result) => result.url).filter(isRedditUrl))];
+      if (skippedRedditUrls.length) onSkippedReddit?.(skippedRedditUrls);
 
       const outcomes: Array<WebFetchResponse | Error | undefined> = new Array(candidates.length);
       const parsedEvidenceByCandidate = new Map<number, ResearchEvidence | null>();
@@ -249,7 +254,8 @@ export function createResearchWorker({
           }
 
           if (isTerminalFailure(failureOf(fetched))) {
-            completedGaps.push({ kind: 'fetch-failed', message: fetched.error?.message ?? `Fetch failed for ${candidate.url}` });
+            const siteBlocked = fetched.error?.failure?.kind === 'site_blocks_automation' ? fetched.error.failure : undefined;
+            completedGaps.push({ kind: 'fetch-failed', message: fetched.error?.message ?? `Fetch failed for ${candidate.url}`, ...(siteBlocked ? { failure: siteBlocked } : {}) });
             continue;
           }
           if (fetched.status === 'needs_headless') {

@@ -775,6 +775,42 @@ describe('research orchestrator types', () => {
     });
   });
 
+  it('keeps a refused Reddit read as a typed gap, so it still counts as a fetched page (#149)', async () => {
+    const fetchDirect = vi.fn(async ({ url }) => ({
+      status: 'error' as const,
+      url,
+      metadata: { method: 'http' as const, cacheHit: false },
+      error: {
+        code: 'SITE_BLOCKS_AUTOMATION',
+        message: "Reddit blocks automated reads, so this page can't be read.",
+        failure: { kind: 'site_blocks_automation' as const }
+      }
+    }));
+    const headlessFetch = vi.fn(async () => { throw new Error('unexpected headless retry'); });
+
+    const orchestrator = createResearchOrchestrator({
+      worker: {
+        run: vi.fn(async () => ({ searchQueries: [], evidence: [], gaps: [], lowValueOutcomes: [], exhaustedBudget: false }))
+      },
+      fetchDirect,
+      headlessFetch
+    });
+
+    const result = await orchestrator.run({ query: 'Read https://www.reddit.com/r/selfhosted/comments/abc/example/' });
+
+    expect(headlessFetch).not.toHaveBeenCalled();
+    expect(result.metadata.fetchedPages).toBe(1);
+    expect(result.metadata.siteBlockedReads).toBe(1);
+    expect(result.workerPass.gaps).toContainEqual({
+      kind: 'fetch-failed',
+      message: "Reddit blocks automated reads, so this page can't be read.",
+      failure: { kind: 'site_blocks_automation' }
+    });
+    expect(result.metadata.caveatReasons).toContain('site-blocks-automation');
+    expect(result.metadata.caveatReasons).not.toContain('unreadable-thread-source');
+    expect(result.metadata.caveatReasons).not.toContain('unreadable-direct-source');
+  });
+
   it('records a clear gap when a direct thread url cannot be read reliably', async () => {
     const fetchDirect = vi.fn(async ({ url }) => ({
       status: 'needs_headless' as const,

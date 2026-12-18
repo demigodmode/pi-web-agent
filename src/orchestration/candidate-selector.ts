@@ -1,3 +1,4 @@
+import { isRedditUrl } from '../fetch/reddit.js';
 import type { SearchResult } from '../types.js';
 import { excludedSiteHosts } from './query-planner.js';
 import { classifySourceProfile, hostOf } from './source-profile.js';
@@ -54,6 +55,8 @@ export function selectCandidates({
   const deduped = new Map<string, SearchResult>();
   for (const result of results) {
     if (hostMatchesExcludedSite(result.url, excludedHosts)) continue;
+    // Reddit pages can't be read (#149). They stay search results, never fetch candidates.
+    if (isRedditUrl(result.url)) continue;
     if (seenUrls.has(result.url)) continue;
     if (!deduped.has(result.url)) deduped.set(result.url, result);
   }

@@ -1,7 +1,7 @@
 import type { FailureInfo, FailureKind, ToolError } from '../types.js';
 
-const TERMINAL_KINDS: ReadonlySet<FailureKind> = new Set<FailureKind>(['config_global', 'guard_refused']);
-const NO_FALLBACK_KINDS: ReadonlySet<FailureKind> = new Set<FailureKind>(['bad_request', 'config_global', 'guard_refused']);
+const TERMINAL_KINDS: ReadonlySet<FailureKind> = new Set<FailureKind>(['config_global', 'guard_refused', 'site_blocks_automation']);
+const NO_FALLBACK_KINDS: ReadonlySet<FailureKind> = new Set<FailureKind>(['bad_request', 'config_global', 'guard_refused', 'site_blocks_automation']);
 
 /** Terminal failures never retry, never fall back, never escalate to headless (#55). */
 export function isTerminalFailure(failure: FailureInfo | undefined): boolean {

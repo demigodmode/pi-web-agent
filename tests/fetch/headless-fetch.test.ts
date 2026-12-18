@@ -693,6 +693,28 @@ describe('headless fetch', () => {
 });
 
 
+describe('headless browser choice', () => {
+  it('launches the Playwright managed build without an explicit path, as Playwright does by default', async () => {
+    const launchBrowser = vi.fn(async () => { throw new Error('stop after launch'); });
+    await headlessFetch('https://example.com/rendered', {
+      resolveBrowser: vi.fn().mockResolvedValue({ ok: true, browser: 'chromium', executablePath: '/managed/chrome', source: 'managed' }),
+      launchBrowser
+    });
+
+    expect(launchBrowser).toHaveBeenCalledWith({ headless: true });
+  });
+
+  it('passes the detected path when a native browser was found', async () => {
+    const launchBrowser = vi.fn(async () => { throw new Error('stop after launch'); });
+    await headlessFetch('https://example.com/rendered', {
+      resolveBrowser: vi.fn().mockResolvedValue({ ok: true, browser: 'chromium', executablePath: '/usr/bin/chromium', source: 'auto' }),
+      launchBrowser
+    });
+
+    expect(launchBrowser).toHaveBeenCalledWith({ executablePath: '/usr/bin/chromium', headless: true });
+  });
+});
+
 describe('headless private address guard', () => {
   const resolveBrowser = vi.fn().mockResolvedValue({ ok: true, browser: 'chromium', executablePath: '/usr/bin/chromium' });
   const readable =

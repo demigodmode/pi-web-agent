@@ -53,4 +53,9 @@ describe('failure helpers', () => {
     expect(failureOf({ status: 'error', error: { code: 'X', message: 'x' } })).toEqual({ kind: 'bad_response' });
     expect(failureOf({ status: 'error' })).toEqual({ kind: 'bad_response' });
   });
+
+  it('never falls back or escalates a site that blocks automation (#149)', () => {
+    expect(shouldFallBack('site_blocks_automation')).toBe(false);
+    expect(isTerminalFailure({ kind: 'site_blocks_automation' })).toBe(true);
+  });
 });

@@ -241,7 +241,7 @@ const AFTER_STATE: Record<string, string> = {
   'vite-chunk-import-map-preload': 'YYYYY',
   'argparse-mutually-exclusive': 'YYYYY',
   'argparse-ja-english-query': 'YYYYY',
-  'argparse-ja-japanese-query': '-----',
+  'argparse-ja-japanese-query': 'YYYYY',
   'mdn-reduce-no-initial-value': '--YYY',
   'python-json-indent': 'YYYYY',
   'rust-vector-get-out-of-range': 'YYYYY',

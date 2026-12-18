@@ -2,6 +2,7 @@ import { extractText, getDocumentProxy, getMeta } from 'unpdf';
 import type { WebFetchResponse } from '../types.js';
 import type { SpecialContentReader } from './types.js';
 import { READER_TEXT_CAP } from './limits.js';
+import { RefusedUrlError } from '../fetch/guarded-fetch.js';
 import { PDF_FETCH_TIMEOUT_MS, requestSignal } from '../abort.js';
 import { detectAgentDirectedParagraphs } from '../safety/agent-directed.js';
 
@@ -82,6 +83,9 @@ export function createPdfReader({ fetchImpl = fetch, extractPdfText = defaultExt
           }
         };
       } catch (err) {
+        if (err instanceof RefusedUrlError) {
+          return { status: 'error', url, metadata: { method: 'pdf', cacheHit: false }, error: err.refusal };
+        }
         return {
           status: 'error',
           url,

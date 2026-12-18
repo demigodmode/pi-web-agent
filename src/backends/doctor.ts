@@ -3,6 +3,7 @@ import { BROWSER_PATH_CONFIG_KEY, BROWSER_PATH_ENV, type BrowserResolutionResult
 import { classifyEnvelopeFailure } from './provider-failure.js';
 import { createParallelSearchTool } from '../search/parallel.js';
 import { createKeenableSearchTool } from '../search/keenable.js';
+import { createContextSearchTool } from '../search/context.js';
 import { createFirecrawlSearchTool } from '../search/firecrawl.js';
 import { normalizeYouComResults, YOUCOM_SEARCH_URL } from '../search/youcom.js';
 import { allEnginesFailed, DEGOOG_API_KEY_ENV, degoogApiUrl, degoogHeaders, describeEngineFailures, engineTimingsOf } from '../search/degoog.js';
@@ -142,6 +143,7 @@ export function browserDoctorLines(browser: BrowserResolutionResult): string[] {
 
   if (browser.source === 'config') return [`browser: configured ${browser.executablePath} (config)`];
   if (browser.source === 'env') return [`browser: configured ${browser.executablePath} (${BROWSER_PATH_ENV})`];
+  if (browser.source === 'managed') return [`browser: Playwright's managed Chromium (headless shell) ${browser.executablePath} (used when no other browser is found)`];
 
   const sandbox = browser.sandboxed
     ? `, sandboxed; may not start under Playwright, set ${BROWSER_PATH_CONFIG_KEY} if headless fails`
@@ -259,6 +261,19 @@ export async function checkBackendHealth(
         `search backend: parallel warning (${result.error?.message ?? 'unexpected response'})`);
     } finally {
       timeout.done();
+    }
+  } else if (config.search.provider === 'context') {
+    if (!process.env.CONTEXT_DEV_API_KEY?.trim()) {
+      lines.push('search backend: context warning (missing CONTEXT_DEV_API_KEY)');
+    } else {
+      const timeout = withTimeout(timeoutMs);
+      try {
+        const result = await createContextSearchTool({ apiKey: process.env.CONTEXT_DEV_API_KEY, fetchImpl })({ query: 'pi-web-agent web research', signal: timeout.signal });
+        lines.push(result.status === 'ok' ? 'search backend: context ok' :
+          `search backend: context warning (${result.error?.message ?? 'unexpected response'})`);
+      } finally {
+        timeout.done();
+      }
     }
   } else if (config.search.provider === 'keenable') {
     if (!process.env.KEENABLE_API_KEY?.trim()) {
@@ -424,6 +439,10 @@ export async function checkBackendHealth(
         const apiKey = process.env.TAVILY_API_KEY;
         if (!apiKey?.trim()) {
           lines.push('search fanout provider tavily warning (missing TAVILY_API_KEY)');
+        }
+      } else if (provider === 'context') {
+        if (!process.env.CONTEXT_DEV_API_KEY?.trim()) {
+          lines.push('search fanout provider context warning (missing CONTEXT_DEV_API_KEY)');
         }
       } else if (provider === 'keenable') {
         if (!process.env.KEENABLE_API_KEY?.trim()) {

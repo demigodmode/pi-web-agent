@@ -20,6 +20,10 @@ describe('synthesizeAnswer', () => {
     const result = synthesizeAnswer({ evidence: [], partial: true, caveatReasons: ['missing-comparison-target'], missingComparisonTargets: ['Vue'] });
     expect(result.caveat).toContain('Vue');
   });
+  it('says a site blocks automated reads instead of calling a thread unreadable', () => {
+    const result = synthesizeAnswer({ evidence: [], partial: true, caveatReasons: ['site-blocks-automation'] });
+    expect(result.caveat).toBe('Evidence is partial: one or more sites block automated reads, so those pages could not be read.');
+  });
   it('explains when source authority was not established', () => {
     const result = synthesizeAnswer({ evidence: [], partial: true, caveatReasons: ['unknown-authority'] });
     expect(result.caveat).toContain('source authority could not be confirmed');

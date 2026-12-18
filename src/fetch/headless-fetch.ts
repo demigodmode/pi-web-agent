@@ -149,7 +149,8 @@ export async function headlessFetch(
   throwIfAborted(signal);
   const effectiveProxy = enforcement ? enforcement.launchProxy : proxy;
   const browserName = resolved.ok ? resolved.browser : 'chromium';
-  const launchOptions = resolved.ok
+  // A managed build is launched the way Playwright launches it by default, so no explicit path is passed.
+  const launchOptions = resolved.ok && resolved.source !== 'managed'
     ? { executablePath: resolved.executablePath, headless: true as const, ...(effectiveProxy ? { proxy: effectiveProxy } : {}) }
     : { headless: true as const, ...(effectiveProxy ? { proxy: effectiveProxy } : {}) };
 

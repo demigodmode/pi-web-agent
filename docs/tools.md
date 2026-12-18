@@ -29,7 +29,7 @@ Internally, `web_explore` can do a few things:
 - read HTTP/HTTPS links from the prompt before search
 - strip common tracking params from direct links
 - plan search queries
-- run web search through the configured search backend: DuckDuckGo, SearXNG, degoog, Brave, You.com, Exa, Tavily, Parallel, Keenable, Firecrawl, or Google SERP
+- run web search through the configured search backend: DuckDuckGo, SearXNG, degoog, Brave, You.com, Exa, Context (opt-in), Tavily, Parallel, Keenable, Firecrawl, or Google SERP
 - optionally fan search across multiple configured providers at once when fanout is enabled, dedupe and rerank the merged results
 - read GitHub, PDF, and YouTube links through dedicated readers instead of scraping the page
 - clone and search a GitHub repo when you paste a repo or folder link
@@ -53,6 +53,7 @@ You don't do anything special for these. If a GitHub, PDF, or YouTube URL shows 
 - GitHub: files come from the raw endpoint, issues and PRs come from the API with their comments, and a repo that turns up in search gives you the README plus a top-level file listing. Public content is keyless. Private content needs `GITHUB_TOKEN` or `gh auth login`. A repo link you type yourself is handled differently, see below.
 - PDF: the text is extracted directly. A scanned PDF with no text layer can't be read, so you get a note saying so rather than a silent empty result.
 - YouTube: you get the transcript from the captions. A video with no captions gets the same kind of note.
+- Reddit: can't be read on plain HTTP fetch. Reddit blocks automated reads, so a reddit.com link you paste fails with that reason and Pi never requests Reddit. Reddit results from search are listed but not opened. If Firecrawl is your configured fetch backend, it gets one try, and the page comes back if it works.
 
 These run behind `web_explore`, so there's still nothing extra to call. Readers take up to 24,000 characters of a long transcript, PDF, file or issue. How much of that reaches the model depends on [result length](#result-length): at Standard, a link you pasted comes back in full (up to that cap), while readers found through search give normal excerpts. A question that's only links ("read https://...") just reads them, without searching the web as well.
 
