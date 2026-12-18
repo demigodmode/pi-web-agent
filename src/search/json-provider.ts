@@ -11,6 +11,8 @@ export type JsonSearchProviderOptions = {
   apiKey?: string;
   requiresKey?: boolean;
   missingKeyMessage?: string;
+  /** Provider query limit, measured in Unicode code points. */
+  maxQueryCharacters?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
   request: (query: string) => { url: string; init?: RequestInit };
@@ -26,6 +28,8 @@ export type JsonSearchProviderOptions = {
   httpFailureMessage?: (status: number) => string | undefined;
   /** Replaces the generic "did not match the expected format" wording. */
   badResponseMessage?: string;
+  /** Fixed wording for transports that may include credentials in thrown errors. */
+  transportFailureMessage?: string;
   /** Providers that report the failure inside a 2xx body instead of a 4xx (see classifyEnvelopeFailure). */
   bodyFailure?: (json: unknown) => EnvelopeFailure | undefined;
 };
@@ -50,6 +54,9 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     if (!normalizedQuery) {
       return error('INVALID_QUERY', 'Query must not be empty.', { kind: 'bad_request' });
     }
+    if (options.maxQueryCharacters !== undefined && Array.from(normalizedQuery).length > options.maxQueryCharacters) {
+      return error('INVALID_QUERY', `${label} query must not exceed ${options.maxQueryCharacters} characters.`, { kind: 'bad_request' });
+    }
     if (requiresKey && !options.apiKey?.trim()) {
       return error('BACKEND_CONFIG_INVALID', options.missingKeyMessage ?? `${label} search is not configured.`, {
         kind: 'not_configured'
@@ -63,7 +70,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
       // No init for plain GETs, so callers and tests see fetch(url) exactly.
       response = await (requestInit ? fetchImpl(url, requestInit) : fetchImpl(url));
     } catch (thrown) {
-      const message = thrown instanceof Error ? thrown.message : String(thrown);
+      const message = options.transportFailureMessage ?? (thrown instanceof Error ? thrown.message : String(thrown));
       return error('FETCH_FAILED', `${label} search request failed: ${message}`, { kind: 'transient' });
     }
 
@@ -71,7 +78,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     try {
       parts = await readResponseParts(response);
     } catch (thrown) {
-      const message = thrown instanceof Error ? thrown.message : String(thrown);
+      const message = options.transportFailureMessage ?? (thrown instanceof Error ? thrown.message : String(thrown));
       return error('FETCH_FAILED', `${label} search response could not be read: ${message}`, { kind: 'transient' });
     }
     if (!response.ok) {

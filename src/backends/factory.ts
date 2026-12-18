@@ -15,6 +15,7 @@ import { fetchDuckDuckGoHtml } from '../search/duckduckgo.js';
 import { createExaSearchTool } from '../search/exa.js';
 import { createParallelSearchTool } from '../search/parallel.js';
 import { createKeenableSearchTool } from '../search/keenable.js';
+import { createContextSearchTool } from '../search/context.js';
 import { createTavilySearchTool } from '../search/tavily.js';
 import { createSearxngSearchTool } from '../search/searxng.js';
 import { createGoogleSerpSearchTool } from '../search/google-serp.js';
@@ -55,6 +56,7 @@ export type BackendFactoryDeps = {
   createBraveSearch?: typeof createBraveSearchTool;
   createYouComSearch?: typeof createYouComSearchTool;
   createExaSearch?: typeof createExaSearchTool;
+  createContextSearch?: typeof createContextSearchTool;
   createParallelSearch?: typeof createParallelSearchTool;
   createTavilySearch?: typeof createTavilySearchTool;
   createKeenableSearch?: typeof createKeenableSearchTool;
@@ -187,6 +189,7 @@ export function createBackendSet(
   const createBraveSearch = deps.createBraveSearch ?? createBraveSearchTool;
   const createYouComSearch = deps.createYouComSearch ?? createYouComSearchTool;
   const createExaSearch = deps.createExaSearch ?? createExaSearchTool;
+  const createContextSearch = deps.createContextSearch ?? createContextSearchTool;
   const createParallelSearch = deps.createParallelSearch ?? createParallelSearchTool;
   const createTavilySearch = deps.createTavilySearch ?? createTavilySearchTool;
   const createKeenableSearch = deps.createKeenableSearch ?? createKeenableSearchTool;
@@ -327,6 +330,8 @@ export function createBackendSet(
         return createYouComSearch({ apiKey: process.env.YDC_API_KEY, fetchImpl });
       case 'exa':
         return createExaSearch({ apiKey: process.env.EXA_API_KEY, fetchImpl });
+      case 'context':
+        return createContextSearch({ apiKey: process.env.CONTEXT_DEV_API_KEY, fetchImpl });
       case 'parallel':
         return createParallelSearch({ fetchImpl });
       case 'tavily':

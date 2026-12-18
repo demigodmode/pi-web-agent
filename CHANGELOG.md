@@ -7,7 +7,7 @@ The format is intentionally simple and release-oriented.
 ## Unreleased
 
 ### Added
-- None.
+- An opt-in Context.dev search backend with query-relevant Highlights for `web_explore`. Set `CONTEXT_DEV_API_KEY` and select `context` under Backends or list it in fanout. The key alone does not turn it on.
 
 ### Changed
 - None.

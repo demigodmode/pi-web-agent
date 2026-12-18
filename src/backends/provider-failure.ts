@@ -89,6 +89,9 @@ export function classifyHttpFailure(provider: ClassifiedProvider, parts: Respons
     } else if (status === 402) {
       kind = 'quota_exhausted'; // documented 402 meaning for Exa
     }
+  } else if (provider === 'context') {
+    if (status === 402) kind = 'quota_exhausted';
+    else if (status === 403) kind = 'auth_failed';
   } else if (provider === 'firecrawl') {
     // Source: https://docs.firecrawl.dev/api-reference/errors
     if (status === 402) kind = 'quota_exhausted';

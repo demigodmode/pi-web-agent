@@ -24,7 +24,7 @@ export type ProxyConfig = {
 };
 
 export type SearchBackendConfig = {
-  provider: 'duckduckgo' | 'searxng' | 'brave' | 'youcom' | 'exa' | 'tavily' | 'parallel' | 'google-serp' | 'degoog' | 'keenable';
+  provider: 'duckduckgo' | 'searxng' | 'brave' | 'youcom' | 'exa' | 'context' | 'tavily' | 'parallel' | 'google-serp' | 'degoog' | 'keenable';
   /** Endpoint of the selected provider. Under fanout, give the other endpoint-backed providers their own entry in baseUrls. */
   baseUrl?: string;
   /** Per-provider endpoints, so one endpoint-backed provider never has to reuse another's baseUrl (see resolveSearchBaseUrl). */
@@ -240,7 +240,7 @@ function extractFirecrawlOptions(value: unknown): FirecrawlOptions | undefined {
   return Object.keys(options).length > 0 ? options : undefined;
 }
 
-const PROVIDER_NAMES: SearchProviderName[] = ['duckduckgo', 'searxng', 'brave', 'youcom', 'exa', 'tavily', 'parallel', 'google-serp', 'degoog', 'keenable'];
+const PROVIDER_NAMES: SearchProviderName[] = ['duckduckgo', 'searxng', 'brave', 'youcom', 'exa', 'context', 'tavily', 'parallel', 'google-serp', 'degoog', 'keenable'];
 
 /**
  * Providers that talk to an endpoint the user configures in backends.search.baseUrl.
@@ -301,6 +301,7 @@ export function usableSearchProviders(
   if (env.PI_WEB_AGENT_BRAVE_API_KEY?.trim()) usable.push('brave');
   if (env.YDC_API_KEY?.trim()) usable.push('youcom');
   if (env.EXA_API_KEY?.trim()) usable.push('exa');
+  if (env.CONTEXT_DEV_API_KEY?.trim() && (search.provider === 'context' || search.fanout?.providers?.includes('context'))) usable.push('context');
   if (env.TAVILY_API_KEY?.trim()) usable.push('tavily');
   if (resolveSearchBaseUrl(search, 'google-serp') && env.PI_WEB_AGENT_GOOGLE_SERP_API_KEY?.trim()) usable.push('google-serp');
   // Parallel is keyless but opt-in: existing implicit fanout sets must stay unchanged.
