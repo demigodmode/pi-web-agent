@@ -1,0 +1,102 @@
+{
+  "id": "q3-coverage-include",
+  "prompt": "My source file never shows up in Vitest's coverage report. How do I include it?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T02:43:38.845Z",
+  "rawRows": [
+    {
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://main.vitest.dev/guide/coverage.html",
+      "snippet": "By default Vitest will show only files that were imported during test run. To include uncovered files in the report, you'll need to configure coverage.include with a pattern that will pick your source files:"
+    },
+    {
+      "title": "coverage | Config | Vitest",
+      "url": "https://vitest.dev/config/coverage",
+      "snippet": "This is useful when your source files are transpiled and may contain source maps of non-source files. Use this option when you are seeing files that show up in report even if they match your coverage.exclude patterns."
+    },
+    {
+      "title": "why doesn't my file show up in coverage unless I write a test ... - GitHub",
+      "url": "https://github.com/vitest-dev/vitest/discussions/3202",
+      "snippet": "I have any issue, where people are able to add code and so long as they don't add tests for their modules, the reporter values do not change. I need it to be able to scan all files and report untes..."
+    },
+    {
+      "title": "How to make Vitest include all your files in the test coverage reports ...",
+      "url": "https://gist.github.com/devinschumacher/704ef445c41830caf3c976c67d0065ac",
+      "snippet": "By default, Vitest only includes files that are imported during test runs in the coverage report. If a file isn't imported in any test, it won't be included in the coverage report. So you might have a bunch of stuff in your project with no tests - but your coverage report says 100% coverage. Not great for site reliability.."
+    },
+    {
+      "title": "vitest/docs/guide/coverage.md at main · vitest-dev/vitest",
+      "url": "https://github.com/vitest-dev/vitest/blob/main/docs/guide/coverage.md",
+      "snippet": "By default Vitest will show only files that were imported during test run. To include uncovered files in the report, you'll need to configure coverage.include with a pattern that will pick your source files:"
+    },
+    {
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://v2.vitest.dev/guide/coverage",
+      "snippet": "Please refer to the type definition for more details. Changing the Default Coverage Folder Location When running a coverage report, a coverage folder is created in the root directory of your project. If you want to move it to a different directory, use the test.coverage.reportsDirectory property in the vite.config.js file."
+    },
+    {
+      "title": "Vitest 4 Coverage Report Missing? 3 Silent Causes",
+      "url": "https://konadu.dev/vitest-4-coverage-report-not-generated",
+      "snippet": "If vitest run --coverage exits 0 but your Vitest 4 coverage report never shows up, one of three things is almost certainly happening: a coverage block nested inside a projects entry where Vitest ignores it, reportOnFailure sitting off by default, or a Vitest 4 regression reporting .vue files as zero-covered. This post walks through each one, shows the smallest config that reproduces it, and ..."
+    },
+    {
+      "title": "Vitest Coverage Not Collecting | Buglyst",
+      "url": "https://buglyst.com/learn/guides/vitest-coverage-debug",
+      "snippet": "Vitest Coverage Not Collecting: Debugging Empty or Missing Coverage Reports If your Vitest coverage report shows zeros or no data, the problem is almost always a misconfigured coverage provider, missing instrumented files, or test files excluded from the report. This guide walks you through the exact steps to find and fix the root cause."
+    },
+    {
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://v3.vitest.dev/guide/coverage",
+      "snippet": "When running a coverage report, a coverage folder is created in the root directory of your project. If you want to move it to a different directory, use the test.coverage.reportsDirectory property in the vitest.config.js file."
+    },
+    {
+      "title": "Is there a way to generate text coverage report for a single test file ...",
+      "url": "https://stackoverflow.com/questions/79424035/is-there-a-way-to-generate-text-coverage-report-for-a-single-test-file-using-vit",
+      "snippet": "I tried adding an argument --collectCoverageFrom=src/hello.ts, but it was not recognized. Running npm run test:coverage hello.test.ts narrows the execution of tests to a hello.test.ts file, but the text coverage report includes other files directly not related to hello.ts."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "coverageGuide",
+      "captured": false,
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://vitest.dev/guide/coverage",
+      "snippet": "",
+      "pageUrl": "https://vitest.dev/guide/coverage"
+    },
+    {
+      "page": "discussion2977",
+      "captured": false,
+      "title": "Coverage configuration guidelines",
+      "url": "https://github.com/vitest-dev/vitest/discussions/2977",
+      "snippet": "",
+      "pageUrl": "https://github.com/vitest-dev/vitest/discussions/2977"
+    },
+    {
+      "page": "discussion3916",
+      "captured": false,
+      "title": "Display coverage from a subdir with Vitest UI",
+      "url": "https://github.com/vitest-dev/vitest/discussions/3916",
+      "snippet": "",
+      "pageUrl": "https://github.com/vitest-dev/vitest/discussions/3916"
+    }
+  ],
+  "notListedPages": [
+    "coverageGuide",
+    "discussion2977",
+    "discussion3916"
+  ],
+  "droppedUrls": [
+    "https://main.vitest.dev/guide/coverage.html",
+    "https://vitest.dev/config/coverage",
+    "https://github.com/vitest-dev/vitest/discussions/3202",
+    "https://gist.github.com/devinschumacher/704ef445c41830caf3c976c67d0065ac",
+    "https://github.com/vitest-dev/vitest/blob/main/docs/guide/coverage.md",
+    "https://v2.vitest.dev/guide/coverage",
+    "https://konadu.dev/vitest-4-coverage-report-not-generated",
+    "https://buglyst.com/learn/guides/vitest-coverage-debug",
+    "https://v3.vitest.dev/guide/coverage",
+    "https://stackoverflow.com/questions/79424035/is-there-a-way-to-generate-text-coverage-report-for-a-single-test-file-using-vit"
+  ]
+}

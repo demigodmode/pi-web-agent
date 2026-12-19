@@ -1,0 +1,88 @@
+{
+  "id": "h2-node-readfile-no-encoding",
+  "prompt": "What does Node fs.readFile return when no encoding is given?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T04:01:26.048Z",
+  "rawRows": [
+    {
+      "title": "Node JS fs.readFile() Method - GeeksforGeeks",
+      "url": "https://www.geeksforgeeks.org/node-js/node-js-fs-readfile-method/",
+      "snippet": "In Node.js, the fs.readFile () method is a fundamental tool for reading files asynchronously, allowing your application to remain responsive while accessing file data. This method is part of Node.js's File System (fs) module, which provides an API for interacting with the file system. It's key features are: Non-blocking execution: It operates asynchronously, so other operations can continue ..."
+    },
+    {
+      "title": "Node.js fsPromises.readFile() Method - GeeksforGeeks",
+      "url": "https://www.geeksforgeeks.org/node-js/node-js-fspromises-readfile-method/",
+      "snippet": "The fsPromises.readFile () method is used to read the file. This method read the entire file into the buffer. To load the fs module, we use require () method. It Asynchronously reads the entire contents of a file. Syntax: fsPromises.readFile( path, options ) Parameters: The method accepts two parameters as mentioned above and described below: path: It holds the name of the file to read or the ..."
+    },
+    {
+      "title": "Reading files with Node.js",
+      "url": "https://nodejs.org/learn/manipulating-files/reading-files-with-nodejs",
+      "snippet": "Reading files with Node.js The simplest way to read a file in Node.js is to use the fs.readFile () method, passing it the file path, encoding and a callback function that will be called with the file data (and the error):"
+    },
+    {
+      "title": "Node fs.readFile function | API Reference | Bun",
+      "url": "https://bun.com/reference/node/fs/readFile",
+      "snippet": "The fs.readFile () function buffers the entire file. To minimize memory costs, when possible prefer streaming via fs.createReadStream (). Aborting an ongoing request does not abort individual operating system requests but rather the internal buffering fs.readFile performs. An example using the buffer option with a pre-allocated buffer:"
+    },
+    {
+      "title": "How to Read a File in Node.js - CodeForGeek",
+      "url": "https://codeforgeek.com/nodejs-read-file/",
+      "snippet": "Without an encoding, readFile returns a Buffer of bytes rather than a JavaScript string. For a large file that you can process in pieces, use a readable stream instead of buffering the whole file. What is the Node.js file system? The built-in node:fs module provides file operations, while node:fs/promises exposes promise-based readFile."
+    },
+    {
+      "title": "node.js - encoding is ignored in fs.readFile - Stack Overflow",
+      "url": "https://stackoverflow.com/questions/15772925/encoding-is-ignored-in-fs-readfile",
+      "snippet": "If you decide to provide no encoding, the callback's data parameter will be a Buffer object and it is useful in some instances like when you are handling some binary data like images or PDF."
+    },
+    {
+      "title": "fs.readFile () — Node.js Reference — jsschools",
+      "url": "https://jsschools.com/node/reference/fs/readFile/",
+      "snippet": "Reads the whole file into memory; for large files use `createReadStream`. Always pass an encoding when you want a string, otherwise you get a Buffer. The callback API (`fs.readFile`) is the older form; prefer the promises API shown here."
+    },
+    {
+      "title": "List of encodings that Node.js supports - Stack Overflow",
+      "url": "https://stackoverflow.com/questions/14551608/list-of-encodings-that-node-js-supports",
+      "snippet": "However, Node complains about \"latin1\" or \"ISO-8859-1\" not being a valid encoding (\"Error: Unknown encoding\"). What encodings does readFileSync accept?"
+    },
+    {
+      "title": "Why Node.js's fs.readFile () Returns Buffer Instead of String and How ...",
+      "url": "https://devgex.com/en/article/00011269",
+      "snippet": "The design of Node.js's fs.readFile () method defaulting to Buffer return embodies the programming philosophy of \"explicit is better than implicit.\" By requiring developers to explicitly specify encoding parameters, it ensures data processing accuracy while improving code readability and maintainability."
+    },
+    {
+      "title": "How to Read a Text File in Node.js with readFile from fs/promises",
+      "url": "https://devblogs.dewiride.com/blog/how-to-read-a-text-file-in-nodejs-with-readfile-from-fs-promises",
+      "snippet": "Read a whole text file into a string in Node.js with await readFile (path, 'utf8') from node:fs/promises, and see the Buffer you get without the encoding and the pending Promise you get without await, with real output from Node.js 26.15.."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "h2-a",
+      "captured": true,
+      "title": "Reading files with Node.js",
+      "url": "https://nodejs.org/learn/manipulating-files/reading-files-with-nodejs",
+      "snippet": "Reading files with Node.js The simplest way to read a file in Node.js is to use the fs.readFile () method, passing it the file path, encoding and a callback function that will be called with the file data (and the error):",
+      "pageUrl": "https://nodejs.org/learn/manipulating-files/reading-files-with-nodejs"
+    },
+    {
+      "page": "h2-b",
+      "captured": true,
+      "title": "Node fs.readFile function | API Reference | Bun",
+      "url": "https://bun.com/reference/node/fs/readFile",
+      "snippet": "The fs.readFile () function buffers the entire file. To minimize memory costs, when possible prefer streaming via fs.createReadStream (). Aborting an ongoing request does not abort individual operating system requests but rather the internal buffering fs.readFile performs. An example using the buffer option with a pre-allocated buffer:",
+      "pageUrl": "https://bun.com/reference/node/fs/readFile"
+    }
+  ],
+  "notListedPages": [],
+  "droppedUrls": [
+    "https://www.geeksforgeeks.org/node-js/node-js-fs-readfile-method/",
+    "https://www.geeksforgeeks.org/node-js/node-js-fspromises-readfile-method/",
+    "https://codeforgeek.com/nodejs-read-file/",
+    "https://stackoverflow.com/questions/15772925/encoding-is-ignored-in-fs-readfile",
+    "https://jsschools.com/node/reference/fs/readFile/",
+    "https://stackoverflow.com/questions/14551608/list-of-encodings-that-node-js-supports",
+    "https://devgex.com/en/article/00011269",
+    "https://devblogs.dewiride.com/blog/how-to-read-a-text-file-in-nodejs-with-readfile-from-fs-promises"
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "id": "q5-rust-get",
+  "prompt": "Should I use v[i] or v.get(i) when a Rust vector index might be out of bounds?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T02:43:48.436Z",
+  "rawRows": [
+    {
+      "title": "When should I use direct access into a Rust Vec instead of the get ...",
+      "url": "https://stackoverflow.com/questions/51899535/when-should-i-use-direct-access-into-a-rust-vec-instead-of-the-get-method",
+      "snippet": "If you expect out of bounds access during normal execution (e.g. it depends on external input) you will want to catch this situation and use .get instead."
+    },
+    {
+      "title": "Storing Lists of Values with Vectors - The Rust ... - Learn Rust",
+      "url": "https://doc.rust-lang.org/book/ch08-01-vectors.html?highlight=vector indexing",
+      "snippet": "We use the index value of 2 to get the third element because vector s are indexed by number, starting at zero. Using & and [] gives us a reference to the element at the index value."
+    },
+    {
+      "title": "Avoiding bounds checks when using a vector of indices",
+      "url": "https://www.reddit.com/r/learnrust/comments/uq5h15/avoiding_bounds_checks_when_using_a_vector_of/",
+      "snippet": "I have a Vec<usize> of indices that I want to use to look up and operate on elements of another vector. For example, if I have : let idx = [0,1,5,8,3,2,6,7]; let v = [0,1,1,1,0,0,1,1,3,2,1,0,5,6]; I want to call a function that does something qualitatively similar to this: let mut tot = 0; for &i in idx.iter () { tot += v [i]; } I am certain that the max element over idx will be always be less ..."
+    },
+    {
+      "title": "Why compiler do not check index out of bounds for Vec?",
+      "url": "https://users.rust-lang.org/t/why-compiler-do-not-check-index-out-of-bounds-for-vec/76840",
+      "snippet": "Why compiler do not check index out of bounds for Vec? Why should it? Compile-time checks are all based on types, but Vec<T> is a single type, no matter the length. It's not as powerful as Idris, if that's what you're looking for (it's possible to emulate something like Idris' Vect n, but not fully, not very cleanly and without proper core support)."
+    },
+    {
+      "title": "Accessing Vector Elements - Rust | Coddy",
+      "url": "https://coddy.tech/learn/rust/logic_and_flow/accessing_vector_elements",
+      "snippet": "Once you have a vector with elements, you'll need to access individual values. Rust provides two different approaches for getting elements from a vector, each with its own trade-offs between convenience and safety. The first method uses index syntax with square brackets, similar to arrays:"
+    },
+    {
+      "title": "rust - Built in *safe* way to move out of Vec<T>? - Stack Overflow",
+      "url": "https://stackoverflow.com/questions/37489004/built-in-safe-way-to-move-out-of-vect",
+      "snippet": "There's another function that allows you to move an element out of a vector without possibility to panic, and that is v.pop () which removes the last item in the vector, returning Option<T> for a Vec<T>."
+    },
+    {
+      "title": "Accessing Vector Elements (Rust) - DevsCampus",
+      "url": "https://www.devscampus.com/technologies/rust/learn/collections-and-strings/accessing-vector-elements",
+      "snippet": "The rule of thumb Use v [i] when a bad index means your code has a logic bug and crashing is acceptable (or when you have just checked the length). Use v.get (i) when the index comes from user input, external data, or arithmetic that could plausibly go out of range."
+    },
+    {
+      "title": "Rust - Working with references to vector elements: &vec [index] vs vec ...",
+      "url": "https://www.slingacademy.com/article/working-with-references-to-vector-elements-vec-index-vs-vec-get-index/",
+      "snippet": "When working with vectors in Rust, a common task is accessing elements by their index. Two primary methods facilitate this: using the index notation (i.e., &vec [index]) and the vec.get (index) method. Both approaches retrieve a..."
+    },
+    {
+      "title": "Rust - Safely handling out-of-bounds vector indexing with get and get ...",
+      "url": "https://www.slingacademy.com/article/safely-handling-out-of-bounds-vector-indexing-with-get-and-get-mut/",
+      "snippet": "Working with vectors in Rust is an essential skill, especially when dealing with data collections. However, accessing elements by index in vectors can lead to panic if not done safely. Rust provides mechanisms like the get and get_mut..."
+    },
+    {
+      "title": "Vector which grows when accessing out of bounds index",
+      "url": "https://users.rust-lang.org/t/vector-which-grows-when-accessing-out-of-bounds-index/100842",
+      "snippet": "Hi all, thanks for taking the time to read my post! I have a vector which optionally holds some data and I want to implement a function to access the data by index. However I want the vector to grow with Nones if the index greater than the current length of the vector. I've summarised my first attempt at the code as follows: struct A<T>(Vec<Option<T>>); impl<T> A<T> where T: Default + Clone ..."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "rustVectors",
+      "captured": true,
+      "title": "Storing Lists of Values with Vectors - The Rust ... - Learn Rust",
+      "url": "https://doc.rust-lang.org/book/ch08-01-vectors.html?highlight=vector indexing",
+      "snippet": "We use the index value of 2 to get the third element because vector s are indexed by number, starting at zero. Using & and [] gives us a reference to the element at the index value.",
+      "pageUrl": "https://doc.rust-lang.org/book/ch08-01-vectors.html"
+    }
+  ],
+  "notListedPages": [],
+  "droppedUrls": [
+    "https://stackoverflow.com/questions/51899535/when-should-i-use-direct-access-into-a-rust-vec-instead-of-the-get-method",
+    "https://www.reddit.com/r/learnrust/comments/uq5h15/avoiding_bounds_checks_when_using_a_vector_of/",
+    "https://users.rust-lang.org/t/why-compiler-do-not-check-index-out-of-bounds-for-vec/76840",
+    "https://coddy.tech/learn/rust/logic_and_flow/accessing_vector_elements",
+    "https://stackoverflow.com/questions/37489004/built-in-safe-way-to-move-out-of-vect",
+    "https://www.devscampus.com/technologies/rust/learn/collections-and-strings/accessing-vector-elements",
+    "https://www.slingacademy.com/article/working-with-references-to-vector-elements-vec-index-vs-vec-get-index/",
+    "https://www.slingacademy.com/article/safely-handling-out-of-bounds-vector-indexing-with-get-and-get-mut/",
+    "https://users.rust-lang.org/t/vector-which-grows-when-accessing-out-of-bounds-index/100842"
+  ]
+}

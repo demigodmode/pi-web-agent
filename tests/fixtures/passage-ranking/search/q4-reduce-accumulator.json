@@ -1,0 +1,81 @@
+{
+  "id": "q4-reduce-accumulator",
+  "prompt": "What does Array.reduce use as the accumulator if I leave out initialValue, and what happens on an empty array?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T02:43:43.548Z",
+  "rawRows": [
+    {
+      "title": "Array.prototype.reduce () - JavaScript | MDN - MDN Web Docs",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce",
+      "snippet": "The reduce() method of Array instances executes a user-supplied \"reducer\" callback function on each element of the array, in order, passing in the return value from the calculation on the preceding element. The final result of running the reducer across all elements of the array is a single value."
+    },
+    {
+      "title": "Javascript Reduce an empty array - Stack Overflow",
+      "url": "https://stackoverflow.com/questions/23359173/javascript-reduce-an-empty-array",
+      "snippet": "JavaScript's array reduce function iterates over an array (here list) and reduces it to a new result (here sum) by computing each item (here value) in the array with the accumulator (here acc): ... Most reduce operations prefer to operate on an initial accumulator (second argument, also called initial value)."
+    },
+    {
+      "title": "JavaScript Array reduce () Method - W3Schools",
+      "url": "https://www.w3schools.com/jsref/jsref_reduce.asp",
+      "snippet": "Description The reduce () method executes a reducer function for array element. The reduce () method returns a single value: the function's accumulated result. The reduce () method does not execute the function for empty array elements. The reduce () method does not change the original array."
+    },
+    {
+      "title": "TypeError: Reduce of empty array with no initial value - MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Reduce_of_empty_array_with_no_initial_value",
+      "snippet": "The JavaScript exception \"reduce of empty array with no initial value\" occurs when a reduce function is used."
+    },
+    {
+      "title": "JavaScript reduce behavior with/without an initial value",
+      "url": "https://stackoverflow.com/questions/50826718/javascript-reduce-behavior-with-without-an-initial-value",
+      "snippet": "I am trying to sum the squares of numbers of an array by JavaScript reduce function. But the result differs when reduce method is called with or without the initial value."
+    },
+    {
+      "title": "Understanding Array.reduce () - DEV Community",
+      "url": "https://dev.to/avellent/understanding-arrayreduce-1lia",
+      "snippet": "Initial Value When using the reduce method without a initial value, the callback function will take the first element of the array and initialize it as the accumulator and then iterate through the rest of the array. Use cases The most common example you will encounter using the reduce method is the sum of an array."
+    },
+    {
+      "title": "How Reduce Work in JS - GeeksforGeeks",
+      "url": "https://www.geeksforgeeks.org/javascript/how-reduce-work-in-js/",
+      "snippet": "The reduce () method in JavaScript is used to iterate over an array and accumulate a single result based on a callback function. It works by iterating through each element in the array and applying a function that takes the current element and the accumulated value (often called the \"accumulator\") and returns a new value for the accumulator."
+    },
+    {
+      "title": "JavaScript array.reduce() Method: Syntax, Parameters & Examples",
+      "url": "https://codeshack.io/references/javascript/array-reduce/",
+      "snippet": "JavaScript array.reduce() condenses an array into one value: a sum, an object, anything. The accumulator, why to pass an initial value, with examples."
+    },
+    {
+      "title": "JavaScript reduce (): Initial Value, Accumulator and Mutation",
+      "url": "https://stacktrick.com/notes/javascript-array-reduce-design/",
+      "snippet": "How Array.prototype.reduce works, why the initial value matters for empty arrays, and when mutating the accumulator is safe or quadratic."
+    },
+    {
+      "title": "Array.reduce () Method - DEV Community",
+      "url": "https://dev.to/mrizwanashiq/arrayreduce-method-3812",
+      "snippet": "Here's an example of how to use reduce () to sum all the numbers in an array: ... In the example above, the callback function is an anonymous function that takes two arguments, accumulator and currentValue, and returns the sum of the two values. The reduce () method calls this function for each element in the numbers array."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "mdnReduce",
+      "captured": true,
+      "title": "Array.prototype.reduce () - JavaScript | MDN - MDN Web Docs",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce",
+      "snippet": "The reduce() method of Array instances executes a user-supplied \"reducer\" callback function on each element of the array, in order, passing in the return value from the calculation on the preceding element. The final result of running the reducer across all elements of the array is a single value.",
+      "pageUrl": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce"
+    }
+  ],
+  "notListedPages": [],
+  "droppedUrls": [
+    "https://stackoverflow.com/questions/23359173/javascript-reduce-an-empty-array",
+    "https://www.w3schools.com/jsref/jsref_reduce.asp",
+    "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Reduce_of_empty_array_with_no_initial_value",
+    "https://stackoverflow.com/questions/50826718/javascript-reduce-behavior-with-without-an-initial-value",
+    "https://dev.to/avellent/understanding-arrayreduce-1lia",
+    "https://www.geeksforgeeks.org/javascript/how-reduce-work-in-js/",
+    "https://codeshack.io/references/javascript/array-reduce/",
+    "https://stacktrick.com/notes/javascript-array-reduce-design/",
+    "https://dev.to/mrizwanashiq/arrayreduce-method-3812"
+  ]
+}
