@@ -85,6 +85,7 @@ export function createDegoogSearchTool({
   return createJsonSearchProvider({
     name: 'degoog',
     label: 'Degoog',
+    apiKey,
     requiresKey: false,
     fetchImpl,
     // No `format` param: with format=json the instance may answer in SearXNG shape.

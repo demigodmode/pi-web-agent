@@ -758,6 +758,81 @@ describe('web-agent config draft helpers', () => {
     expect(finalState.backends.search.fanout?.providers).toEqual(['duckduckgo']);
   });
 
+  describe('fanout picker for opt-in providers', () => {
+    const OPT_IN_ENV = ['CONTEXT_DEV_API_KEY', 'KEENABLE_API_KEY', 'PI_WEB_AGENT_FIRECRAWL_API_KEY'] as const;
+    const saved: Record<string, string | undefined> = {};
+
+    beforeEach(() => {
+      for (const name of OPT_IN_ENV) {
+        saved[name] = process.env[name];
+        delete process.env[name];
+      }
+    });
+
+    afterEach(() => {
+      for (const name of OPT_IN_ENV) {
+        if (saved[name] === undefined) delete process.env[name];
+        else process.env[name] = saved[name];
+      }
+    });
+
+    const fanoutLoaded = (search: Record<string, unknown>) => ({
+      global: { path: '/global/config.json', exists: false },
+      project: { path: '/project/config.json', exists: true, rawConfig: { tools: {} }, rawBackends: { search } },
+      effectiveConfig: DEFAULT_PRESENTATION_CONFIG,
+      effectiveBackends: {
+        search: search as any,
+        fetch: { provider: 'http' as const },
+        headless: { provider: 'local-browser' as const }
+      }
+    });
+
+    const theme = { fg: (_style: string, text: string) => text, bold: (text: string) => text };
+    const toggle = (backends: ReturnType<typeof createSettingsDraftState>['backends'], provider: string) =>
+      buildBackendSettingsItems('project', backends, theme).find((item) => item.id === `backend:search:fanout:provider:${provider}`);
+
+    it('shows a keyed opt-in provider as excluded when the implicit set does not include it', () => {
+      process.env.CONTEXT_DEV_API_KEY = 'ctx-key';
+      const state = createSettingsDraftState(fanoutLoaded({ provider: 'duckduckgo', fanout: { mode: 'on' } }), 'project');
+
+      expect(toggle(state.backends, 'context')?.currentValue).toBe('excluded');
+      expect(toggle(state.backends, 'parallel')?.currentValue).toBe('excluded');
+      expect(toggle(state.backends, 'duckduckgo')?.currentValue).toBe('included');
+    });
+
+    it('does not show an opt-in provider whose key is absent', () => {
+      const state = createSettingsDraftState(fanoutLoaded({ provider: 'duckduckgo', fanout: { mode: 'on' } }), 'project');
+
+      expect(toggle(state.backends, 'context')).toBeUndefined();
+      expect(toggle(state.backends, 'firecrawl')).toBeUndefined();
+      expect(toggle(state.backends, 'keenable')).toBeUndefined();
+    });
+
+    it('including an opt-in provider with an implicit set saves the implicit set plus that provider', () => {
+      process.env.CONTEXT_DEV_API_KEY = 'ctx-key';
+      const state = createSettingsDraftState(fanoutLoaded({ provider: 'duckduckgo', fanout: { mode: 'on' } }), 'project');
+
+      const included = applySettingsValue(state, 'backend:search:fanout:provider:context', 'included');
+      expect(included.backends.search.fanout?.providers).toEqual(['duckduckgo', 'context']);
+      expect(toggle(included.backends, 'context')?.currentValue).toBe('included');
+
+      const excluded = applySettingsValue(included, 'backend:search:fanout:provider:context', 'excluded');
+      expect(excluded.backends.search.fanout?.providers).toEqual(['duckduckgo']);
+      expect(toggle(excluded.backends, 'context')?.currentValue).toBe('excluded');
+    });
+
+    it('including a provider keeps existing explicit members the picker no longer offers', () => {
+      process.env.CONTEXT_DEV_API_KEY = 'ctx-key';
+      const state = createSettingsDraftState(
+        fanoutLoaded({ provider: 'duckduckgo', fanout: { mode: 'on', providers: ['duckduckgo', 'keenable'] } }),
+        'project'
+      );
+
+      const included = applySettingsValue(state, 'backend:search:fanout:provider:context', 'included');
+      expect(included.backends.search.fanout?.providers).toEqual(['duckduckgo', 'context', 'keenable']);
+    });
+  });
+
   it('validates backend urls for interactive prompts', () => {
     expect(validateBackendUrl('localhost:8080')).toEqual({ ok: false, message: 'Invalid URL. Include http:// or https://.' });
     expect(validateBackendUrl('ftp://localhost:8080')).toEqual({ ok: false, message: 'Invalid URL. Include http:// or https://.' });

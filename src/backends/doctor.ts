@@ -1,6 +1,7 @@
 import { resolveSearchBaseUrl, type BackendConfig, type FirecrawlOptions, type SearxngOptions } from './config.js';
 import { BROWSER_PATH_CONFIG_KEY, BROWSER_PATH_ENV, type BrowserResolutionResult } from '../fetch/browser-resolution.js';
 import { classifyEnvelopeFailure } from './provider-failure.js';
+import { credentialEnvValues, describeTransportError, redactSecrets } from './transport-error.js';
 import { createParallelSearchTool } from '../search/parallel.js';
 import { createKeenableSearchTool } from '../search/keenable.js';
 import { createContextSearchTool } from '../search/context.js';
@@ -14,8 +15,8 @@ function withTimeout(timeoutMs: number) {
   return { signal: controller.signal, done: () => clearTimeout(timeout) };
 }
 
-function message(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
+function message(error: unknown, extraSecrets: readonly (string | undefined)[] = []) {
+  return describeTransportError(error, [...credentialEnvValues(), ...extraSecrets]);
 }
 
 function braveDoctorUrl() {
@@ -108,7 +109,7 @@ async function degoogDoctorLines(baseUrl: string, fetchImpl: typeof fetch, timeo
       if (!Array.isArray(json?.results) || !timings) {
         lines.push('search backend: degoog warning (unexpected response)');
       } else if (allEnginesFailed(timings)) {
-        lines.push(`search backend: degoog warning (every engine failed: ${describeEngineFailures(timings)})`);
+        lines.push(`search backend: degoog warning (every engine failed: ${redactSecrets(describeEngineFailures(timings), credentialEnvValues())})`);
       } else if (lines.length === 0) {
         lines.push('search backend: degoog ok');
       }
@@ -360,7 +361,7 @@ export async function checkBackendHealth(
           // an (empty) organic array — that is the shape a rejected key comes back in.
           const envelope = classifyEnvelopeFailure(json);
           if (envelope) {
-            lines.push(`search backend: google-serp warning (${envelope.message})`);
+            lines.push(`search backend: google-serp warning (${redactSecrets(envelope.message, [apiKey, ...credentialEnvValues()])})`);
           } else {
             lines.push(Array.isArray(json.organic)
               ? 'search backend: google-serp ok'
@@ -473,7 +474,7 @@ export async function checkBackendHealth(
       });
       lines.push(response.ok ? 'fetch backend: firecrawl ok' : `fetch backend: firecrawl warning (HTTP ${response.status})`);
     } catch (error) {
-      lines.push(`fetch backend: firecrawl warning (${message(error)})`);
+      lines.push(`fetch backend: firecrawl warning (${message(error, [config.fetch.apiKey])})`);
     } finally {
       timeout.done();
     }

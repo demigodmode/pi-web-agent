@@ -873,3 +873,20 @@ describe('degoog doctor checks', () => {
     expect(result.filter((line) => line.includes('degoog warning'))).toEqual([]);
   });
 });
+
+describe('doctor output never echoes a credential', () => {
+  it('keeps a brave key with an embedded newline out of the warning line', async () => {
+    const original = process.env.PI_WEB_AGENT_BRAVE_API_KEY;
+    process.env.PI_WEB_AGENT_BRAVE_API_KEY = 'SENTINEL-KEY-7f3a\nTAIL-7f3a';
+    try {
+      const lines = await checkBackendHealth({ ...DEFAULT_BACKEND_CONFIG, search: { provider: 'brave' } });
+
+      expect(lines.join('\n')).toContain("can't be sent in a header");
+      expect(lines.join('\n')).not.toContain('SENTINEL');
+      expect(lines.join('\n')).not.toContain('TAIL-7f3a');
+    } finally {
+      if (original === undefined) delete process.env.PI_WEB_AGENT_BRAVE_API_KEY;
+      else process.env.PI_WEB_AGENT_BRAVE_API_KEY = original;
+    }
+  });
+});

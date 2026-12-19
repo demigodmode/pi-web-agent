@@ -1,5 +1,6 @@
 import type { FirecrawlOptions } from '../backends/config.js';
 import { classifyHttpFailure, readResponseParts } from '../backends/provider-failure.js';
+import { describeTransportError } from '../backends/transport-error.js';
 import { selectRelevantContent } from '../extract/section-selector.js';
 import { hasBotCheckContent } from '../extract/bot-check.js';
 import { splitFrontMatter } from '../extract/front-matter.js';
@@ -26,10 +27,6 @@ type FirecrawlResponse = {
 
 function buildScrapeUrl(baseUrl: string) {
   return new URL('/v1/scrape', baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`).toString();
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export function createFirecrawlFetcher({
@@ -71,7 +68,7 @@ export function createFirecrawlFetcher({
       response = await fetchImpl(buildScrapeUrl(baseUrl), { method: 'POST', headers, body: JSON.stringify(body), signal: requestAbort });
     } catch (error) {
       if (signal?.aborted) throw abortError();
-      const message = requestAbort.aborted ? `Firecrawl did not answer within ${timeoutMs / 1000}s.` : `Firecrawl scrape failed: ${errorMessage(error)}`;
+      const message = requestAbort.aborted ? `Firecrawl did not answer within ${timeoutMs / 1000}s.` : `Firecrawl scrape failed: ${describeTransportError(error, [apiKey])}`;
       return failed(message, { kind: 'transient' });
     }
 
@@ -80,7 +77,7 @@ export function createFirecrawlFetcher({
       parts = await readResponseParts(response);
     } catch (error) {
       if (signal?.aborted) throw abortError();
-      return failed(`Firecrawl scrape response could not be read: ${errorMessage(error)}`, { kind: 'transient' });
+      return failed(`Firecrawl scrape response could not be read: ${describeTransportError(error, [apiKey])}`, { kind: 'transient' });
     }
     const parsed = parts.json as FirecrawlResponse | undefined;
     const targetStatuses = [parsed?.data?.statusCode, parsed?.data?.metadata?.statusCode]

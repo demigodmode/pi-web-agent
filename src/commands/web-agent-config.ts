@@ -4,6 +4,7 @@ import {
   DEFAULT_BACKEND_CONFIG,
   DUCKDUCKGO_FALLBACK_PROVIDERS,
   endpointProviderForClearPath,
+  fanoutPickerProviders,
   isValidProxyUrl,
   mergeBackendConfigLayers,
   resolveSearchBaseUrl,
@@ -369,7 +370,9 @@ export function buildBackendSettingsItems(
   onUrlEditorOpenChange?: (open: boolean) => void
 ): SettingItem[] {
   const usable = usableSearchProviders(backends.search);
+  const pickerProviders = fanoutPickerProviders(backends.search);
   const fanoutMode = backends.search.fanout?.mode ?? 'off';
+  // Without an explicit list the implicit set (usable) is what runs, so that is what shows as included.
   const fanoutProviders = backends.search.fanout?.providers ?? usable;
 
   return [
@@ -404,7 +407,7 @@ export function buildBackendSettingsItems(
       currentValue: fanoutMode,
       values: ['off', 'on', 'auto']
     },
-    ...(fanoutMode !== 'off' ? usable.map((provider) => ({
+    ...(fanoutMode !== 'off' ? pickerProviders.map((provider) => ({
       id: `backend:search:fanout:provider:${provider}`,
       label: `  ${provider}`,
       currentValue: fanoutProviders.includes(provider) ? 'included' : 'excluded',
@@ -710,6 +713,7 @@ export function applySettingsValue(
   if (id.startsWith('backend:search:fanout:provider:')) {
     const providerName = id.slice('backend:search:fanout:provider:'.length) as SearchProviderName;
     const usableProviders = usableSearchProviders(currentBackends.search);
+    const pickerProviders = fanoutPickerProviders(currentBackends.search);
 
     // Ensure fanout exists
     if (!currentBackends.search.fanout) {
@@ -728,7 +732,10 @@ export function applySettingsValue(
       }
     } else if (newValue === 'included') {
       // Add the provider back, maintaining canonical order using usable providers
-      const result: SearchProviderName[] = usableProviders.filter((p) => currentProviders.includes(p) || p === providerName);
+      // Order follows the picker. Members the picker no longer offers (a key was removed) are kept, so
+      // including one provider never drops another from the saved list.
+      const ordered = [...pickerProviders, ...currentProviders.filter((p) => !pickerProviders.includes(p))];
+      const result: SearchProviderName[] = ordered.filter((p) => currentProviders.includes(p) || p === providerName);
       currentBackends.search.fanout.providers = result;
     }
   }
