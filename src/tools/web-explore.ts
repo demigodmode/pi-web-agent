@@ -253,6 +253,9 @@ function moreAvailable(page: StoredPage, additionalSeen = 0) {
     [page.requested, page.url].every(url => redactUrlForDisplay(url) === url);
 }
 
+const FIND_WORD = /[\p{L}\p{N}_]+/gu;
+const FIND_STOP_WORDS = new Set([...QUESTION_WORDS, 'section', 'page', 'part', 'find', 'explain', 'talk', 'mention', 'per']);
+
 function findStem(word: string) {
   if (word.length <= 3 || word.endsWith('ss')) return word;
   const singular = word.replace(/(ch|sh|ss|x|z)es$|s$/, '$1');
@@ -263,29 +266,43 @@ function continuationResponse(more: More, query: string, state: ExploreResult['c
   const page = state?.page;
   const empty = (message: string) => toPublicResponse({ status: 'ok', sources: [], findings: [], continuationNotice: message, durationMs });
   if (!page || !state?.store?.current(page)) return empty('That page is not stored in this session. Call again without `more` to read it.');
-  const words = more.find?.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
-  const terms = [...new Set(words.filter(word => !QUESTION_WORDS.has(word)).map(findStem))];
+  const originals = new Map<string, string>();
+  for (const word of more.find?.match(FIND_WORD) ?? []) {
+    const lower = word.toLowerCase();
+    const stem = findStem(lower);
+    if (!FIND_STOP_WORDS.has(lower) && !originals.has(stem)) originals.set(stem, word);
+  }
+  let topic = page.title;
+  try {
+    topic += ' ' + new URL(page.url).pathname;
+  } catch {
+    // The title still supplies topic words when the stored URL is invalid.
+  }
+  const topicTerms = new Set(topic.toLowerCase().match(FIND_WORD)?.map(findStem));
+  const allTerms = [...originals.keys()];
+  const terms = allTerms.filter(term => !topicTerms.has(term));
   const queryTerms = terms.length ? [...new Set(query.replace(/https?:\/\/\S+/gi, '').toLowerCase().match(/\S+/g))] : [];
   const ranked = page.passages.map((p, index) => {
     const text = p.text.toLowerCase();
-    const normalized = terms.length ? text.replace(/[\p{L}\p{N}_]+/gu, findStem) : '';
+    const normalized = allTerms.length ? text.replace(FIND_WORD, findStem) : '';
     const matches = terms.filter(term => normalized.includes(term));
     return { ...p, index, seen: page.seen.has(index), matches,
+      matchesAll: allTerms.every(term => normalized.includes(term)),
       queryScore: queryTerms.filter(term => text.includes(term)).length };
   });
-  const distinctive = new Set(terms.filter(term => {
+  const present = new Set<string>();
+  const missing: string[] = [];
+  for (const term of terms) {
     const count = ranked.filter(p => p.matches.includes(term)).length;
-    return count > 0 && count <= ranked.length / 2;
-  }));
-  const candidates = ranked.map(p => ({ ...p, score: p.matches.filter(term => distinctive.has(term)).length }))
-    .filter(p => {
-      if (!terms.length) return !p.seen;
-      if (distinctive.size) return p.score > 0;
-      // Common words alone are enough only when they cover the whole request.
-      return p.matches.length === terms.length;
-    })
+    if (!count) missing.push(originals.get(term)!);
+    else if (count <= ranked.length / 2) present.add(term);
+  }
+  if (missing.length && !present.size) return empty(`No passage on this page matches "${more.find}".`);
+  const preferFullMatch = allTerms.length > 0 && !present.size && ranked.some(p => p.matchesAll);
+  const candidates = ranked.map(p => ({ ...p, score: p.matches.filter(term => present.has(term)).length }))
+    .filter(p => present.size ? p.score > 0 : preferFullMatch ? p.matchesAll : !p.seen)
     .sort((a, b) => b.score - a.score || Number(a.seen) - Number(b.seen) || b.matches.length - a.matches.length || b.queryScore - a.queryScore || a.index - b.index);
-  if (!candidates.length) return empty(terms.length ? `No passage on this page matches "${more.find}".` : 'Nothing more on this page.');
+  if (!candidates.length) return empty('Nothing more on this page.');
   const limit = resolveLengthLimit(results.lengthLimit, model?.contextWindow);
   let available = limit.kind === 'bounded' ? limit.chars : 2700;
   const selected = [];
@@ -297,8 +314,9 @@ function continuationResponse(more: More, query: string, state: ExploreResult['c
     available -= size;
   }
   const source = { title: page.title, url: page.url, requestedUrl: page.requested, method: page.method };
-  const showHint = moreAvailable(page, selected.filter(p => !p.seen).length);
+  const showHint = !missing.length && moreAvailable(page, selected.filter(p => !p.seen).length);
   const response = toPublicResponse({ status: 'ok', sources: [source], findings: [], durationMs,
+    ...(missing.length ? { continuationNotice: `Not on this page: ${missing.map(word => JSON.stringify(word)).join(', ')}. Showing passages that match the other words.` } : {}),
     metadata: { searchPasses: 0, fetchedPages: 0, headlessAttempts: 0, exhaustedBudget: false,
       presentationStats: { searches: 0, executedQueries: [], pagesRead: 1, failedReads: 0, methods: { [page.method]: 1 } } },
     evidence: [{ ...source, id: 'S1', reused: true, retrievedAt: page.retrievedAt, retrievalCut: page.retrievalCut,
