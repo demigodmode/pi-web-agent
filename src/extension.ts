@@ -124,6 +124,7 @@ export default function extension(pi: ExtensionAPI) {
   };
 
   const retire = (workflow: Workflow) => {
+    workflow.disposePages?.();
     if ((activeRuns.get(workflow) ?? 0) === 0) {
       closeWorkflow(workflow);
     } else {
@@ -168,6 +169,7 @@ export default function extension(pi: ExtensionAPI) {
       if (configuredSession.cachedWorkflow) retire(configuredSession.cachedWorkflow);
       configuredSession.cachedBackendKey = backendKey;
       configuredSession.cachedWorkflow = createResearchWorkflow({ backendConfig, repoCache: configuredSession.repoCache });
+      if (configuredSession.shutdownDeadline !== undefined) configuredSession.cachedWorkflow.disposePages?.();
       configuredSession.workflows.add(configuredSession.cachedWorkflow);
       configuredSession.cachedWebExplore = createWebExploreTool({ explore: leased(configuredSession.cachedWorkflow), now });
     }
@@ -188,6 +190,7 @@ export default function extension(pi: ExtensionAPI) {
     const deadline = Date.now() + SESSION_SHUTDOWN_GRACE_MS;
     shuttingDown.shutdownDeadline = deadline;
     session = makeSession();
+    for (const workflow of shuttingDown.workflows) workflow.disposePages?.();
     const remaining = () => Math.max(0, deadline - Date.now());
     // A new session (after /new, /resume, /fork or a reload) starts with an empty cache.
     await waitWithin(Promise.allSettled([...shuttingDown.operations]), remaining());
@@ -218,6 +221,7 @@ export default function extension(pi: ExtensionAPI) {
       'Include every link the user supplied, unchanged, in the query: links in the query are read directly (GitHub issues and pull requests through the API, GitHub repositories cloned and searched), and reported if they cannot be read. ' +
       'Pi can still use git and gh for repository, issue, and pull request work, and tools the user explicitly requests.',
     parameters: Type.Object({
+      more: Type.Optional(Type.Object({ url: Type.String(), find: Type.Optional(Type.String()) }, { description: "Read more of a page a previous web_explore result came from." })),
       query: Type.String({ description: 'Short, specific search request, used as the first search as written. Skip filler like "can you find" or "please". Keep words that say what you want: "vs" for comparisons, version numbers, "API", "user opinions", "summarize" with a link. Include any links the user gave, unchanged.' })
     }),
     async execute(_toolCallId, params, signal, onUpdate, ctx) {
@@ -244,7 +248,7 @@ export default function extension(pi: ExtensionAPI) {
       const operation = (async () => {
         try {
           throwIfAborted(signal);
-          const secret = detectInputSecret(params.query);
+          const secret = detectInputSecret(params.query) ?? detectInputSecret(params.more?.url ?? '') ?? detectInputSecret(params.more?.find ?? '');
           if (secret) {
             const result = secretRefusal(secret);
             const presentation = buildExplorePresentation(result);
@@ -271,6 +275,7 @@ export default function extension(pi: ExtensionAPI) {
           const webExplore = await getConfiguredWebExplore(executionSession, loaded?.effectiveBackends);
           const result: WebExploreResponse = await webExplore({
             query: params.query,
+            ...(params.more ? { more: params.more } : {}),
             ...(signal ? { signal } : {}),
             startedAt,
             results,

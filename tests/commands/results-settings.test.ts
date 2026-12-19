@@ -25,7 +25,8 @@ describe('results settings helpers', () => {
     }, 'project');
     expect(buildResultsSettingsItems(custom.scope, custom.draft)).toMatchObject([
       { id: 'scope', label: 'Write scope' },
-      { id: 'lengthLimit', currentValue: 'Custom (1,234)' }
+      { id: 'lengthLimit', currentValue: 'Custom (1,234)' },
+      { id: 'pageStore', currentValue: 'inherit' }
     ]);
     expect(collapseResultsDraft(custom.draft)).toEqual({ lengthLimit: 1234 });
   });
@@ -164,4 +165,13 @@ describe('result length command output', () => {
     expect(notify.mock.calls[5][0]).toContain('standard caps (context unknown)');
     expect(load).toHaveBeenCalledTimes(6);
   });
+});
+
+it('preserves the length setting when toggling page storage or returning to inheritance', () => {
+  const loaded = { global: {}, project: { rawResults: { lengthLimit: 1234 } } };
+  let state = createResultsDraftState(loaded, 'project');
+  state = applyResultsDraftValue(state, 'pageStore', 'off');
+  expect(collapseResultsDraft(state.draft)).toEqual({ lengthLimit: 1234, pageStore: false });
+  state = applyResultsDraftValue(state, 'pageStore', 'inherit');
+  expect(collapseResultsDraft(state.draft)).toEqual({ lengthLimit: 1234 });
 });

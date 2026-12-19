@@ -26,6 +26,87 @@ function actual(result: ReturnType<typeof allocateResult>) {
 }
 
 describe('allocateResult', () => {
+  const labels = 'Home Docs Blog Pricing Enterprise Partners Careers Changelog Backoff Login Sign up Contact Support Help';
+  it.each([labels, labels + '.', 'home. docs. blog. pricing. careers. backoff. login. sign up. contact. support. help.'])(
+    'keeps a menu with a new term out of the last excerpt (%s)', (menu) => {
+      const item = ordinary('S1', '');
+      item.ranked = passages('Retries stop after the attempt limit.', 'Each retry waits for the delay.',
+        'Failed retries are logged to the console.', menu).map((candidate, index) => ({
+        ...candidate, score: 5, matchedTerms: [index === 3 ? 'backoff' : 'retry']
+      }));
+      expect(allocateResult(input([item], 'standard')).evidence[0]!.excerpts.map(e => e.text)).not.toContain(menu);
+    });
+
+  it('keeps a generic finding from displacing a query match', () => {
+    const item = ordinary('S1', '');
+    const generic = 'The default is the same as the value';
+    const config = 'Set the retry count in the config file.';
+    item.ranked = rankEvidencePassages([
+      'Retry backoff doubles the delay after each failed attempt.',
+      'Retry delay grows with each attempt.', generic + ' used by every other source here.', config
+    ].join('\n\n'), 'retry backoff delay');
+    const data = input([item], 'standard');
+    data.findings = [generic];
+    data.findingSourceIds = [['S1']];
+    expect(allocateResult(data).evidence[0]!.excerpts.map(e => e.text)).toContain(config);
+  });
+
+  it.each(['Note', 'Yes'])('ignores a short finding inside another word (%s)', (finding) => {
+    const item = ordinary('S1', '');
+    item.ranked = passages('Use the lockfile hash as the cache key.', finding === 'Yes' ? 'Yesterday the build finished.' : 'Notebook setup takes a minute.');
+    const data = input([item], 'standard');
+    data.findings = [finding];
+    data.findingSourceIds = [['S1']];
+    expect(allocateResult(data).evidence[0]!.excerpts[0]!.text).toContain('lockfile hash');
+  });
+
+  it('prefers a close-scoring explanation of the finding from the same source', () => {
+    const guide = ordinary('S1', '');
+    guide.ranked = ['sample one', 'sample two', 'sample three', 'sample four', 'The adapter takes a timeout in milliseconds.'].map((text, order) => ({
+      text, order, score: order === 4 ? 4 : 5, codeBlock: false
+    }));
+    const data = input([guide], 'standard');
+    data.findings = ['The adapter takes a timeout'];
+    data.findingSourceIds = [['S2']];
+    expect(allocateResult(data).evidence[0]!.excerpts[0]!.text).toBe('sample one');
+    data.findingSourceIds = [['S1']];
+    expect(allocateResult(data).evidence[0]!.excerpts[0]!.text).toContain('milliseconds');
+  });
+
+  it('uses the last excerpt for a query term the other examples missed', () => {
+    const text = [
+      'A stencil mask clips the first layer.', 'A stencil mask clips the second layer.',
+      'A stencil mask clips the third layer.', 'Set the stroke before drawing the outline.'
+    ].join('\n\n');
+    const item = ordinary('S1', text);
+    item.ranked = rankEvidencePassages(text, 'stencil mask stroke');
+    const result = allocateResult(input([item], 'standard'));
+    expect(result.evidence[0]!.excerpts.map((excerpt) => excerpt.text)).toEqual([
+      'A stencil mask clips the first layer.', 'A stencil mask clips the second layer.',
+      'Set the stroke before drawing the outline.'
+    ]);
+  });
+
+  it('prefers a complete ordered match over scattered terms in a small share', () => {
+    const background = 'Pigment dries slowly. Width varies. Stroke last. Mask edges. Stencil first. ';
+    const instruction = 'A stencil mask limits the stroke width.';
+    const text = background.repeat(6) + '\n\n' + instruction;
+    const item = ordinary('S1', text);
+    item.ranked = rankEvidencePassages(text, 'stencil mask stroke width pigment');
+    const result = allocateResult(input([item, ordinary('S2', 'second'), ordinary('S3', 'third')], 1000));
+    expect(result.evidence[0]!.excerpts[0]!.text).toBe(instruction);
+  });
+
+  it('keeps a late matching sentence inside a bounded excerpt', () => {
+    const text = 'Background information. '.repeat(24) + 'The tile cache accepts a custom directory.';
+    const item = ordinary('S1', text);
+    item.ranked = rankEvidencePassages(text, 'custom tile cache directory');
+    const result = allocateResult(input([item, ordinary('S2', 'second'), ordinary('S3', 'third')], 1000));
+    expect(result.evidence[0]!.excerpts[0]!.text).toContain('The tile cache accepts a custom directory.');
+    expect(result.evidence[0]!.spaceCut).toBe(true);
+    expect(actual(result)).toBeLessThanOrEqual(1000);
+  });
+
   it('keeps a finite result within 1000 and Auto 8192, with excerpts getting the remaining room', () => {
     const text = 'a'.repeat(850);
     const base = input([ordinary('S1', text), ordinary('S2', text), ordinary('S3', text), ordinary('S4', text)]);

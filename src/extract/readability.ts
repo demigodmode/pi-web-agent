@@ -1,3 +1,4 @@
+import type { PageBlock } from '../cache/page-store.js';
 import { Readability } from '@mozilla/readability';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import type { ExtractedContent } from '../types.js';
@@ -12,6 +13,40 @@ export type SafeReadableExtraction = {
   mode: ReadableExtractionMode;
   content: ExtractedContent;
 };
+
+// Keep the baseline article separately from its clipped display text.
+const articles = new WeakMap<ExtractedContent, string>();
+export function baselineBlocks(extraction: SafeReadableExtraction): PageBlock[] {
+  const html = articles.get(extraction.content);
+  if (!html) return [];
+  const root = JSDOM.fragment(html);
+  root.querySelectorAll('script, style, noscript, svg, template').forEach(el => el.remove());
+  let heading = '';
+  const blocks: PageBlock[] = [];
+  let inline = '';
+  function flush(code = false, quoted = false) {
+    const text = code ? inline : inline.replace(/\s+/g, ' ').trim();
+    inline = '';
+    if (!text.trim()) return;
+    blocks.push({ text: heading ? heading + '\n' + text : text, code, quoted });
+    heading = '';
+  }
+  function visit(node: Node) {
+    if (node.nodeType === 3) { inline += node.textContent; return; }
+    const tag = node.nodeName.toLowerCase();
+    const boundary = /^(?:div|p|li|section|article|blockquote|br|tr|dt|dd|pre|h[1-6])$/.test(tag);
+    if (boundary) flush();
+    if (/^h[1-6]$/.test(tag)) { heading = [heading, node.textContent?.trim()].filter(Boolean).join('\n'); return; }
+    if (tag === 'blockquote' || tag === 'q') { flush(); inline = node.textContent ?? ''; flush(false, true); return; }
+    if (tag === 'pre') { inline = node.textContent ?? ''; flush(true); return; }
+    for (const child of node.childNodes) visit(child);
+    if (boundary) flush();
+  }
+  visit(root);
+  flush();
+  if (heading) blocks.push({ text: heading });
+  return blocks;
+}
 
 type HiddenTextOption = { hiddenText?: 'process' | 'processed' };
 
@@ -37,12 +72,14 @@ function extractFromPrepared(prepared: PreparedDocument, maxLength: number): Ext
   if (prepared.stylesheetError) throw prepared.stylesheetError;
   const article = new Readability(prepared.dom.window.document).parse();
   const rawText = (article?.textContent ?? prepared.dom.window.document.body.textContent ?? '').trim();
-  return {
+  const content = {
     title: article?.title ?? (prepared.dom.window.document.title || undefined),
     byline: article?.byline || undefined,
     text: rawText.slice(0, maxLength),
     sourceSafety: prepared.sourceSafety
   };
+  articles.set(content, article?.content ?? prepared.dom.window.document.body.innerHTML);
+  return content;
 }
 
 export function extractReadableContent(html: string, maxLength = 4000, options?: HiddenTextOption): ExtractedContent {
@@ -141,9 +178,10 @@ export function extractReadableContentSafely(
       content: extractFromPrepared(prepared, maxLength)
     };
   } catch {
+    const content = extractFallbackText(prepared.html, maxLength, prepared.sourceSafety);
+    articles.set(content, extractPreferredSection(prepared.html));
     return {
-      mode: 'fallback',
-      content: extractFallbackText(prepared.html, maxLength, prepared.sourceSafety)
+      mode: 'fallback', content
     };
   }
 }

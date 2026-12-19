@@ -145,7 +145,7 @@ These also work:
 
 - **Presentation**: default output mode and the `web_explore` override
 - **Backends**: search/fetch providers, base URLs where relevant, fallback behavior, and env-var reminders for Brave/Firecrawl API keys
-- **Results**: result-length limit and its write scope
+- **Results**: result length, page storage for follow-up reads, and write scope
 
 From each settings screen you can:
 
@@ -155,7 +155,7 @@ From each settings screen you can:
 Keyboard shortcuts in the settings UI:
 
 - `Ctrl+S` saves edits to the selected scope
-- `Ctrl+R` in Presentation or Backends resets the selected scope's entire config file after a second press. `Ctrl+R` in Results resets only that scope's result-length settings. Esc or any other key cancels.
+- `Ctrl+R` in Presentation or Backends resets the selected scope's entire config file after a second press. `Ctrl+R` in Results resets only that scope's Results settings. Esc or any other key cancels.
 - `Esc` discards unsaved edits and closes settings
 
 The reset menu entries and `/web-agent reset project` or `/web-agent reset global` also delete the whole scope file, including result-length settings, after a confirmation dialog. Without an interactive UI, the typed command resets straight away.

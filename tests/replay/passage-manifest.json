@@ -1,0 +1,268 @@
+{
+  "schema": 1,
+  "about": "Fixture manifest for the offline web_explore replay (#133). Page bytes come from tests/fixtures/passage-ranking/. Each question names a captured DuckDuckGo search (tests/fixtures/passage-ranking/search/<id>.json, sha256 pinned here); its replayRows are the search results the replay serves, in order. Rows marked captured:false are listed pages absent from the live results, kept in spec position with fixture title and empty snippet.",
+  "fixtureDir": "tests/fixtures/passage-ranking",
+  "clock": {
+    "frozenAt": "2026-12-18T00:00:00.000Z"
+  },
+  "lengths": {
+    "auto8k": {
+      "lengthLimit": "auto",
+      "contextWindow": 8192
+    },
+    "auto32k": {
+      "lengthLimit": "auto",
+      "contextWindow": 32768
+    },
+    "medium": {
+      "lengthLimit": 8000
+    },
+    "standard": {
+      "lengthLimit": "standard",
+      "contextWindow": 8192
+    }
+  },
+  "pages": {
+    "coverageGuide": {
+      "file": "vitest-coverage-guide.html",
+      "sha256": "3be76d1615f0444afb89361fe419a4e41510806ab9b2cc6f98e57533e6465ca6",
+      "url": "https://vitest.dev/guide/coverage",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "Coverage | Guide | Vitest",
+        "snippet": ""
+      }
+    },
+    "discussion3916": {
+      "file": "vitest-discussion-3916.md",
+      "sha256": "0d34dafc95ef01a5725869335ad57ad7149bfbb6b8af84fde65534b14b506062",
+      "url": "https://github.com/vitest-dev/vitest/discussions/3916",
+      "format": "markdown",
+      "reader": "http-plain",
+      "served": {
+        "contentType": "text/markdown; charset=utf-8"
+      },
+      "search": {
+        "title": "Display coverage from a subdir with Vitest UI",
+        "snippet": ""
+      }
+    },
+    "issue4150": {
+      "file": "vitest-issue-4150.md",
+      "sha256": "78afcec6e735efece4c80d5a4f76aff3009b66a80f970209d69ebbc121f211e7",
+      "url": "https://github.com/vitest-dev/vitest/issues/4150",
+      "format": "markdown",
+      "reader": "github-thread",
+      "apiItemUrl": "https://api.github.com/repos/vitest-dev/vitest/issues/4150",
+      "search": {
+        "title": "Custom coverage reporters support",
+        "snippet": ""
+      }
+    },
+    "discussion2977": {
+      "file": "vitest-discussion-2977.md",
+      "sha256": "7ed28265a607231854e15ee04f6dbada29cd4224d187b2b37dfbf283d4d8859a",
+      "url": "https://github.com/vitest-dev/vitest/discussions/2977",
+      "format": "markdown",
+      "reader": "http-plain",
+      "served": {
+        "contentType": "text/markdown; charset=utf-8"
+      },
+      "search": {
+        "title": "Coverage configuration guidelines",
+        "snippet": ""
+      }
+    },
+    "mdnReduce": {
+      "file": "mdn-array-reduce.html",
+      "sha256": "6882330d1e53039134011dead3512d9697712dba44e3b9840d0640f207a70d8e",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "Array.prototype.reduce() - JavaScript | MDN",
+        "snippet": ""
+      }
+    },
+    "rustVectors": {
+      "file": "rust-book-vectors.html",
+      "sha256": "629f7ea4b07f7bad40334c7b0f7611716c305586c219db0d5fbf8b3cba94a54b",
+      "url": "https://doc.rust-lang.org/book/ch08-01-vectors.html",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "Storing Lists of Values with Vectors - The Rust Programming Language",
+        "snippet": ""
+      }
+    },
+    "requestsIssue": {
+      "file": "github-requests-issue-7341.md",
+      "sha256": "be4e8a55e8c3e01f4a813f9033686c827eb110bf9b872aa98ffba4f3b2e413d6",
+      "url": "https://github.com/psf/requests/issues/7341",
+      "format": "markdown",
+      "reader": "github-thread",
+      "apiItemUrl": "https://api.github.com/repos/psf/requests/issues/7341",
+      "search": {
+        "title": "Documentation for ChunkedEncodingError is either incorrect or very misleading",
+        "snippet": ""
+      }
+    },
+    "pythonJson": {
+      "file": "python-json.html",
+      "sha256": "d6ea314e7c915215078ee041572007dbc4e84ec046a806eebbb3a31574dc091f",
+      "url": "https://docs.python.org/3/library/json.html",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "json - JSON encoder and decoder - Python 3 documentation",
+        "snippet": ""
+      }
+    },
+    "argparseJa": {
+      "file": "python-argparse-ja.html",
+      "sha256": "4560eadcbbc63908f255c466360cb6034f60d71c56f7e1f0009a1d8e286f65d7",
+      "url": "https://docs.python.org/ja/3/library/argparse.html",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "argparse - コマンドライン オプション、引数、サブコマンドのためのパーサー",
+        "snippet": ""
+      }
+    },
+    "argparse": {
+      "file": "python-argparse.html",
+      "sha256": "a7898e3804f16bc9fe55b6f1dd60895d8b294dc5f5c0a5275015441d11bbb691",
+      "url": "https://docs.python.org/3/library/argparse.html",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "argparse - Parser for command-line options, arguments and subcommands - Python 3 documentation",
+        "snippet": ""
+      }
+    }
+  },
+  "questions": [
+    {
+      "id": "q1-coverage-enable",
+      "prompt": "How do I enable coverage in Vitest with the default provider?",
+      "pages": [
+        "coverageGuide",
+        "discussion3916",
+        "issue4150"
+      ],
+      "evidence": "V8 provider package and the coverage flag",
+      "searchFixture": {
+        "file": "search/q1-coverage-enable.json",
+        "sha256": "8a3177981eace9d68145c6d6d94be34d03c27c701a0f501edf5aef2e29fa77c6"
+      }
+    },
+    {
+      "id": "q2-coverage-reporter",
+      "prompt": "How do I pass options to a custom Vitest coverage reporter?",
+      "pages": [
+        "coverageGuide",
+        "issue4150"
+      ],
+      "evidence": "Coverage reporter entry with package name and options together",
+      "searchFixture": {
+        "file": "search/q2-coverage-reporter.json",
+        "sha256": "c929fe00a1bd1024c76890a9c732ed64f7f2e038c6fb4f928c5a2fcf47a2ee3e"
+      }
+    },
+    {
+      "id": "q3-coverage-include",
+      "prompt": "My source file never shows up in Vitest's coverage report. How do I include it?",
+      "pages": [
+        "coverageGuide",
+        "discussion2977",
+        "discussion3916"
+      ],
+      "evidence": "Setting and a pattern targeting the missing source files",
+      "searchFixture": {
+        "file": "search/q3-coverage-include.json",
+        "sha256": "85855ea34b27ea760fe0f60bb3d4b722d86510c0b5eedc0e530eec0b6f49c74f"
+      }
+    },
+    {
+      "id": "q4-reduce-accumulator",
+      "prompt": "What does Array.reduce use as the accumulator if I leave out initialValue, and what happens on an empty array?",
+      "pages": [
+        "mdnReduce"
+      ],
+      "evidence": "First present element and the empty-array TypeError",
+      "searchFixture": {
+        "file": "search/q4-reduce-accumulator.json",
+        "sha256": "c3eb882076a60a5a6358b760148ece67fe0a72ebf047cb4d0fcf98d808c1db79"
+      }
+    },
+    {
+      "id": "q5-rust-get",
+      "prompt": "Should I use v[i] or v.get(i) when a Rust vector index might be out of bounds?",
+      "pages": [
+        "rustVectors"
+      ],
+      "evidence": "Indexing panics, get returns None, and which to choose for a recoverable miss",
+      "searchFixture": {
+        "file": "search/q5-rust-get.json",
+        "sha256": "3a3a4bfc4398455d2fb71fe09310a6eb2dcc7cd6d0f66fde96c8f1cbec515d31"
+      }
+    },
+    {
+      "id": "q6-requests-chunked",
+      "prompt": "Requests raised ChunkedEncodingError during a download. Could this be temporary?",
+      "pages": [
+        "requestsIssue",
+        "pythonJson"
+      ],
+      "evidence": "Thread reports transient network failures as one possible cause, with attribution",
+      "searchFixture": {
+        "file": "search/q6-requests-chunked.json",
+        "sha256": "76a4aeb040a1be20d82086c53e8caa22dbd8cbc13fb776200d653de88c525080"
+      }
+    },
+    {
+      "id": "q7-argparse-ja-mutex",
+      "prompt": "argparse で二つのオプションを同時に指定できないようにするには？",
+      "pages": [
+        "argparseJa",
+        "argparse"
+      ],
+      "evidence": "Create a mutually exclusive group and add both arguments to that group",
+      "searchFixture": {
+        "file": "search/q7-argparse-ja-mutex.json",
+        "sha256": "4be080b5bf59a49f866de6df88769185514d6fba403f351aff047c933b3fd23d"
+      }
+    },
+    {
+      "id": "q8-json-indent",
+      "prompt": "How does Python's json.dumps indent output for a positive indent versus zero?",
+      "pages": [
+        "pythonJson"
+      ],
+      "evidence": "Spaces per level versus newlines only",
+      "searchFixture": {
+        "file": "search/q8-json-indent.json",
+        "sha256": "45ca4d4b802230de88adb7efbc3358b087349306a74322175611af89fe02d746"
+      }
+    }
+  ]
+}

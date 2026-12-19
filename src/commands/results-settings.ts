@@ -6,6 +6,7 @@ import type { PresentationScope } from '../presentation/types.js';
 
 export type ResultsDraft = {
   lengthLimit: LengthLimit;
+  pageStore?: boolean;
   inheritedLength: LengthLimit;
   initial: ResultsOverride | undefined;
   edited: boolean;
@@ -42,7 +43,8 @@ function draftFor(loaded: ResultsLoaded, scope: PresentationScope): ResultsDraft
   return {
     lengthLimit: hasOverride ? initial?.lengthLimit ?? 'auto' : scope === 'project' ? loaded.effectiveResults?.lengthLimit ?? inheritedLength : inheritedLength,
     inheritedLength,
-    initial: hasOverride ? initial : undefined,
+    initial,
+    pageStore: initial?.pageStore,
     edited: false,
     inherit: !hasOverride,
     clear: Boolean(initial?.cleared?.includes('lengthLimit'))
@@ -67,7 +69,8 @@ export function buildResultsSettingsItems(scope: PresentationScope, draft: Resul
     : LENGTH_CHOICES_HELP;
   return [
     { id: 'scope', label: 'Write scope', currentValue: scope, values: ['project', 'global'] },
-    { id: 'lengthLimit', label: 'Result length', currentValue: display, values: ['inherit', 'auto', 'short', 'medium', 'standard'], description }
+    { id: 'lengthLimit', label: 'Result length', currentValue: display, values: ['inherit', 'auto', 'short', 'medium', 'standard'], description },
+    { id: 'pageStore', label: 'Keep pages for follow-up reads', currentValue: draft.pageStore === undefined ? 'inherit' : draft.pageStore ? 'on' : 'off', values: ['inherit', 'on', 'off'] }
   ];
 }
 
@@ -78,6 +81,10 @@ export function applyResultsDraftValue(state: ResultsDraftState, id: string, val
       : state.drafts.project;
     const drafts = { ...state.drafts, project };
     return { ...state, scope: value, drafts, draft: drafts[value] };
+  }
+  if (id === 'pageStore') {
+    const draft = { ...state.draft, pageStore: value === 'inherit' ? undefined : value === 'on' };
+    return { ...state, draft, drafts: { ...state.drafts, [state.scope]: draft } };
   }
   if (id !== 'lengthLimit') return state;
   const current = state.drafts[state.scope];
@@ -94,10 +101,14 @@ export function applyResultsDraftValue(state: ResultsDraftState, id: string, val
 }
 
 export function collapseResultsDraft(draft: ResultsDraft): ResultsOverride {
-  if (!draft.edited) return draft.initial ?? {};
-  if (draft.inherit) return {};
-  if (draft.clear) return { cleared: ['lengthLimit'] };
-  return { lengthLimit: draft.lengthLimit };
+  const setting = draft.pageStore === undefined ? {} : { pageStore: draft.pageStore };
+  if (!draft.edited) {
+    const { pageStore: _previous, ...length } = draft.initial ?? {};
+    return { ...length, ...setting };
+  }
+  if (draft.inherit) return setting;
+  if (draft.clear) return { ...setting, cleared: ['lengthLimit'] };
+  return { ...setting, lengthLimit: draft.lengthLimit };
 }
 
 function windowLabel(window: number): string {
@@ -131,8 +142,8 @@ export async function openResultsSettingsUi(ctx: any, loaded: ResultsLoaded, ini
     container.addChild(hint);
     const updateHint = () => {
       hint.setText(resetPending
-        ? theme.fg('warning', `Reset ${state.scope} result-length settings? Press Ctrl+R again to confirm, Esc to cancel.`)
-        : theme.fg('muted', 'Ctrl+S save · Ctrl+R reset result-length scope (press twice) · Esc cancel'));
+        ? theme.fg('warning', `Reset ${state.scope} Results settings? Press Ctrl+R again to confirm, Esc to cancel.`)
+        : theme.fg('muted', 'Ctrl+S save · Ctrl+R reset Results scope (press twice) · Esc cancel'));
       container.invalidate();
     };
     const rebuild = () => {

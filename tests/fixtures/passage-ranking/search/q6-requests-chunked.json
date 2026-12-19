@@ -1,0 +1,91 @@
+{
+  "id": "q6-requests-chunked",
+  "prompt": "Requests raised ChunkedEncodingError during a download. Could this be temporary?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T02:43:53.244Z",
+  "rawRows": [
+    {
+      "title": "Why do I get a ChunkedEncodingError in Python when using requests ...",
+      "url": "https://stackoverflow.com/questions/74275924/why-do-i-get-a-chunkedencodingerror-in-python-when-using-requests-module",
+      "snippet": "If you are occasionally getting a ChunkedEncodingError, you can implement some retry logic in that case: Something like this would retry a given URL 3 times (with a 1 second pause between each retry):"
+    },
+    {
+      "title": "Python Requests - ChunkedEncodingError(e) - requests.iter_lines",
+      "url": "https://stackoverflow.com/questions/44509423/python-requests-chunkedencodingerrore-requests-iter-lines",
+      "snippet": "I'm getting a ChunkedEncodingError (e) using Python requests. I'm using the following to rip down JSON:"
+    },
+    {
+      "title": "ChunkedEncodingError (IncompleteRead): How to Fix | Geonode",
+      "url": "https://geonode.com/troubleshooting/chunkedencodingerror",
+      "snippet": "ChunkedEncodingError means the connection closed before Python requests read the whole body. Find where it was cut, then retry or resume the download."
+    },
+    {
+      "title": "Fixing ChunkedEncodingError in Python requests.get: Why Postman Works ...",
+      "url": "https://www.pythontutorials.net/blog/requests-chunkedencodingerror-with-requests-get-but-not-when-using-postman/",
+      "snippet": "In this blog, we'll demystify ChunkedEncodingError, explore why Postman often handles problematic responses gracefully while requests fails, and provide actionable steps to fix the issue. By the end, you'll understand the root causes and how to make your Python requests as resilient as Postman."
+    },
+    {
+      "title": "How to Avoid ChunkedEncodingError from Empty Chunks When Downloading ...",
+      "url": "https://www.pythontutorials.net/blog/avoiding-chunkedencodingerror-for-an-empty-chunk-with-requests-2-3-0/",
+      "snippet": "In this blog, we'll demystify chunked transfer encoding, explain why empty chunks cause errors in requests 2.3.0, and provide step-by-step solutions to avoid or resolve this issue. Whether you're stuck on an older version of requests or simply want to understand the root cause, this guide will help you download large files reliably."
+    },
+    {
+      "title": "Documentation for ChunkedEncodingError is either incorrect or very ...",
+      "url": "https://github.com/psf/requests/issues/7341",
+      "snippet": "We can add the generic block \"May be raised during network instability\", but I don't know if that meaningfully improves the exception (s). Oh, regarding decision process: we (like I suspect most users of requests) just need to retry on all transient network issues."
+    },
+    {
+      "title": "Encountering 'ChunkedEncodingError' when downloading ERA5 data",
+      "url": "https://forum.ecmwf.int/t/encountering-chunkedencodingerror-when-downloading-era5-data/8224",
+      "snippet": "Hi everyone, I've been trying to download data using the cdsapi Python library from the Climate Data Store (CDS) API. Below is the code I used to attempt the download: import cdsapi dataset = \"reanalysis-era5-single-…"
+    },
+    {
+      "title": "Requests are not retried when received body length is shorter ... - GitHub",
+      "url": "https://github.com/psf/requests/issues/6512",
+      "snippet": "Hi @alain-khalil , thanks for taking a look at this issue. The test case included in my proposed patch in the issue description is sufficient to reproduce this issue: requests.exceptions.ChunkedEncodingError: ('Connection broken: IncompleteRead (9 bytes read, 13 more expected)', IncompleteRead (9 bytes read, 13 more expected))."
+    },
+    {
+      "title": "Datasets 'ChunkedEncodingError: ConnectionBroken'",
+      "url": "https://discuss.huggingface.co/t/datasets-chunkedencodingerror-connectionbroken/49076",
+      "snippet": "This issue is more related to the requests lib (and your connection/server hosting the files) than datasets, so I think the only solution is to retry load_dataset until it succeeds. Maybe it's not a bad idea to reduce the number of parallel downloads by specifying download_config=DownloadConfig (num_proc=<num_proc>) in load_dataset to avoid network congestion."
+    },
+    {
+      "title": "Python requests library receives chunked encoding problem",
+      "url": "https://forum.dataspace.copernicus.eu/t/python-requests-library-receives-chunked-encoding-problem/266",
+      "snippet": "Dear Customer, We were not been able to reproduce your problem. Using the example code from the CDSE documentation page, we were able to correctly download and extract the product file as you can see in the attached image below. It is recommended that you upgrade your python environment along with the packages you are using, and make sure your HTTP connection is not interfered with by a proxy ..."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "requestsIssue",
+      "captured": true,
+      "title": "Documentation for ChunkedEncodingError is either incorrect or very ...",
+      "url": "https://github.com/psf/requests/issues/7341",
+      "snippet": "We can add the generic block \"May be raised during network instability\", but I don't know if that meaningfully improves the exception (s). Oh, regarding decision process: we (like I suspect most users of requests) just need to retry on all transient network issues.",
+      "pageUrl": "https://github.com/psf/requests/issues/7341"
+    },
+    {
+      "page": "pythonJson",
+      "captured": false,
+      "title": "json - JSON encoder and decoder - Python 3 documentation",
+      "url": "https://docs.python.org/3/library/json.html",
+      "snippet": "",
+      "pageUrl": "https://docs.python.org/3/library/json.html"
+    }
+  ],
+  "notListedPages": [
+    "pythonJson"
+  ],
+  "droppedUrls": [
+    "https://stackoverflow.com/questions/74275924/why-do-i-get-a-chunkedencodingerror-in-python-when-using-requests-module",
+    "https://stackoverflow.com/questions/44509423/python-requests-chunkedencodingerrore-requests-iter-lines",
+    "https://geonode.com/troubleshooting/chunkedencodingerror",
+    "https://www.pythontutorials.net/blog/requests-chunkedencodingerror-with-requests-get-but-not-when-using-postman/",
+    "https://www.pythontutorials.net/blog/avoiding-chunkedencodingerror-for-an-empty-chunk-with-requests-2-3-0/",
+    "https://forum.ecmwf.int/t/encountering-chunkedencodingerror-when-downloading-era5-data/8224",
+    "https://github.com/psf/requests/issues/6512",
+    "https://discuss.huggingface.co/t/datasets-chunkedencodingerror-connectionbroken/49076",
+    "https://forum.dataspace.copernicus.eu/t/python-requests-library-receives-chunked-encoding-problem/266"
+  ]
+}

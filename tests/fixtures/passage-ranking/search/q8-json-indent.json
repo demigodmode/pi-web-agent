@@ -1,0 +1,81 @@
+{
+  "id": "q8-json-indent",
+  "prompt": "How does Python's json.dumps indent output for a positive indent versus zero?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T02:44:02.634Z",
+  "rawRows": [
+    {
+      "title": "JSON dumps format Python - Stack Overflow",
+      "url": "https://stackoverflow.com/questions/37398301/json-dumps-format-python",
+      "snippet": "If indent is a non-negative integer, then JSON array elements and object members will be pretty-printed with that indent level. An indent level of 0, or negative, will only insert newlines."
+    },
+    {
+      "title": "json — JSON encoder and decoder — Python 3.15.3 documentation",
+      "url": "https://docs.python.org/3/library/json.html",
+      "snippet": "If indent is a non-negative integer or string, then JSON array elements and object members will be pretty-printed with that indent level. An indent level of 0, negative, or \"\" will only insert newlines."
+    },
+    {
+      "title": "Python - Pretty Print JSON - GeeksforGeeks",
+      "url": "https://www.geeksforgeeks.org/python/python-pretty-print-json/",
+      "snippet": "Syntax: json.dumps (obj, indent,separator) Parameter: obj: Serialize obj as a JSON formatted stream indent: If indent is a non-negative integer or string, then JSON array elements and object members will be pretty-printed with that indent level. An indent level of 0, negative, or \"\" will only insert newlines."
+    },
+    {
+      "title": "python - How to prettyprint a JSON file? - Stack Overflow",
+      "url": "https://stackoverflow.com/questions/12943819/how-to-prettyprint-a-json-file",
+      "snippet": "Use the indent= parameter of json.dump () or json.dumps () to specify how many spaces to indent by:"
+    },
+    {
+      "title": "How to Pretty Print JSON in Python - OpenPython",
+      "url": "https://openpython.org/articles/python-pretty-print-json",
+      "snippet": "Key Takeaways json.dumps (data, indent=2) returns a formatted JSON string; json.dump (data, f, indent=2) writes it to a file. indent=2 is the most common convention; indent=4 also appears frequently in Python projects. sort_keys=True makes output deterministic useful for diffs and reproducible fixtures. pprint from the standard library pretty-prints Python objects, not JSON they are different ..."
+    },
+    {
+      "title": "json.dumps() Python: indent, sort_keys & Serialization | Jsonic",
+      "url": "https://jsonic.io/guides/json-dumps-python",
+      "snippet": "Master json.dumps() in Python: indent, sort_keys, separators, default parameter for custom types, datetime serialization, and the difference between json.dumps() and json.dump()."
+    },
+    {
+      "title": "json.dumps() in Python - GeeksforGeeks",
+      "url": "https://www.geeksforgeeks.org/python/json-dumps-in-python/",
+      "snippet": "The json.dumps () function in Python converts a Python object (such as a dictionary or list) into a JSON-formatted string. It is mainly used when you need to send data over APIs, store structured data or serialize Python objects into JSON text. Example: This example shows how to convert a Python dictionary into a JSON string."
+    },
+    {
+      "title": "Python JSON Dump Pretty Print Guide - PyTutorial",
+      "url": "https://pytutorial.com/python-json-dump-pretty-print-guide/",
+      "snippet": "Learn how to use Python json.dumps with indent for pretty printing. Simple examples and code snippets for readable JSON output."
+    },
+    {
+      "title": "Format JSON in Python: Pretty Print, Indent, and Sort Keys",
+      "url": "https://jsonic.io/guides/format-json-python",
+      "snippet": "Format JSON in Python with json.dumps indent, python -m json.tool CLI, sort_keys, and file output. Includes copy-paste examples for every use case."
+    },
+    {
+      "title": "json.dumps indent and default: pretty-print JSON in Python",
+      "url": "https://www.activeskill.dev/blog/python-json-dumps-indent-and-default",
+      "snippet": "You've probably typed json.dumps (data) more times than you can count. It quietly turns a Python dictionary into a string, and that's usually the end of the story. But json.dumps has a small stack of keyword arguments — and two of them, indent and default, solve two problems you actually run into every week."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "pythonJson",
+      "captured": true,
+      "title": "json — JSON encoder and decoder — Python 3.15.3 documentation",
+      "url": "https://docs.python.org/3/library/json.html",
+      "snippet": "If indent is a non-negative integer or string, then JSON array elements and object members will be pretty-printed with that indent level. An indent level of 0, negative, or \"\" will only insert newlines.",
+      "pageUrl": "https://docs.python.org/3/library/json.html"
+    }
+  ],
+  "notListedPages": [],
+  "droppedUrls": [
+    "https://stackoverflow.com/questions/37398301/json-dumps-format-python",
+    "https://www.geeksforgeeks.org/python/python-pretty-print-json/",
+    "https://stackoverflow.com/questions/12943819/how-to-prettyprint-a-json-file",
+    "https://openpython.org/articles/python-pretty-print-json",
+    "https://jsonic.io/guides/json-dumps-python",
+    "https://www.geeksforgeeks.org/python/json-dumps-in-python/",
+    "https://pytutorial.com/python-json-dump-pretty-print-guide/",
+    "https://jsonic.io/guides/format-json-python",
+    "https://www.activeskill.dev/blog/python-json-dumps-indent-and-default"
+  ]
+}
