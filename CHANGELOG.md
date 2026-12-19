@@ -7,6 +7,19 @@ The format is intentionally simple and release-oriented.
 ## Unreleased
 
 ### Added
+- None.
+
+### Changed
+- None.
+
+### Fixed
+- None.
+
+### Breaking
+- None.
+
+## [1.19.0] - 2026-12-19
+### Added
 - Direct text, HTML and browser reads can be reused for 30 minutes in the same session. Ask to "check again" for a fresh read.
 - Pass `more.url` to read the next passages from a stored page, or add `more.find` to look for specific text. It tells you when no passage matches or when some search words are missing.
 - Type a path to a PDF on your disk (Linux or macOS style) and `web_explore` reads it like a pasted PDF link. Absolute paths, `~/` paths and `file://` links ending in `.pdf` count, and paths in backticks or double quotes can have spaces. Only paths you type in your own messages are read; paths from pages or search results never are. Relative paths aren't resolved, and local paths are kept out of search queries.
