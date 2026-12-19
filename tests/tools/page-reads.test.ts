@@ -109,7 +109,7 @@ describe('browser-only page', () => {
 
 const fixtures = new URL('../fixtures/passage-ranking/', import.meta.url);
 describe('first read parity', () => {
-  it.each(readdirSync(fixtures))('%s keeps cold evidence and model text', async file => {
+  it.each(readdirSync(fixtures, { withFileTypes: true }).filter(entry => entry.isFile()).map(entry => entry.name))('%s keeps cold evidence and model text', async file => {
     const body = readFileSync(new URL(file, fixtures), 'utf8');
     const format = file.endsWith('.html') ? 'text/html' : 'text/plain';
     const { read } = fixture(async () => httpBody(body, format));
