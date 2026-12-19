@@ -32,6 +32,7 @@ function redditBlockGuidance(result: WebExploreResponse): string | undefined {
 }
 
 export function serializeExploreResult(result: WebExploreResponse): string {
+  if (result.continuationNotice) return result.continuationNotice;
   const searchNotices = searchNoticeLines(result);
   const requiredNotices = (result.requiredSourceFailures ?? []).map((failure) =>
     `Required source not read: ${failure.url}. ${endWithPeriod(failure.message)} The requirements of this source were not checked.`);
@@ -65,6 +66,9 @@ export function serializeExploreResult(result: WebExploreResponse): string {
     }
     return [
       `[${item.id}] ${item.title}: ${item.url}`,
+      item.reused && item.retrievedAt ? `  (read ${Math.max(0, Math.floor((Date.now() - Date.parse(item.retrievedAt)) / 60000))} min ago in this session)` : undefined,
+      item.alreadyShown ? '  (already shown)' : undefined,
+      item.moreUrl ? `  More available: use more.url = ${JSON.stringify(item.moreUrl)} to read further.` : undefined,
       item.retrievalCut ? '  (document longer than what was read)' : undefined,
       ...item.excerpts.map((excerpt) => {
         const matched = matchFlaggedParagraphs(excerpt.text, item.safety?.markedParagraphs ?? []);

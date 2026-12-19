@@ -147,6 +147,7 @@ function buildLegacyExplorePresentation(result: WebExploreResponse): Presentatio
     .filter((line) => line !== undefined)
     .join('\n');
   const verbose = [
+    ...(result.evidence ?? []).filter(item => item.reused).map(item => `${item.id} from this session's earlier read`),
     ...searchNotices,
     ...notices,
     safety.directed,
@@ -246,6 +247,10 @@ function spaceCutNotice(result: WebExploreResponse) {
 
 /** Terminal-only views built from execution-time statistics; full evidence stays on the response. */
 export function buildExplorePresentation(result: WebExploreResponse): PresentationEnvelope {
+  if (result.continuationNotice) {
+    const text = sanitizeTerminalText(result.continuationNotice);
+    return { mode: 'compact', views: { compact: text, preview: text, verbose: text } };
+  }
   const summary = summaryLine(result);
   const stats = result.metadata?.presentationStats;
   if (!summary || !stats) return buildLegacyExplorePresentation(result);
@@ -279,6 +284,7 @@ export function buildExplorePresentation(result: WebExploreResponse): Presentati
     .filter((entry): entry is [keyof typeof methodLabels, number] => entry[1] !== undefined && entry[1] > 0)
     .map(([method, count]) => `${methodLabels[method]}: ${count}`);
   const verbose = [
+    ...(result.evidence ?? []).filter(item => item.reused).map(item => `${item.id} from this session's earlier read`),
     summary,
     ...searchNotices,
     ...failureNotices,

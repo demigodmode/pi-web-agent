@@ -239,10 +239,11 @@ export async function saveResultsConfigScope(
   const existing = await readConfigFileForWrite(filePath);
   const next = { ...existing };
 
-  if (override.lengthLimit === undefined && !override.cleared?.length) {
+  if (override.pageStore === undefined && override.lengthLimit === undefined && !override.cleared?.length) {
     delete next.results;
   } else {
     next.results = {
+      ...(override.pageStore !== undefined ? { pageStore: override.pageStore } : {}),
       ...(override.lengthLimit !== undefined ? { lengthLimit: normalizeLengthLimit(override.lengthLimit) } : {}),
       ...(override.cleared?.length ? { cleared: [...override.cleared] } : {})
     };

@@ -146,11 +146,11 @@ The settings UI has three sections:
 
 - **Presentation**: `defaultMode` and `web_explore`
 - **Backends**: search/fetch providers, SearXNG, degoog, and Firecrawl URLs, fallback toggles, and env-var reminders for the hosted search and Firecrawl API keys
-- **Results**: the result-length limit and its write scope
+- **Results**: result length, page storage for follow-up reads, and write scope
 
 Older config files may still contain keys for older low-level tools. They are ignored by the current UI.
 
-In any settings screen, Ctrl+S saves and Esc discards unsaved edits. In Presentation or Backends, Ctrl+R resets the selected scope's whole config file after a second press. In Results, Ctrl+R resets only that scope's result-length settings. The reset entries in the `/web-agent` menu ask for confirmation before deleting the whole scope file, including result-length settings.
+In any settings screen, Ctrl+S saves and Esc discards unsaved edits. In Presentation or Backends, Ctrl+R resets the selected scope's whole config file after a second press. In Results, Ctrl+R resets only that scope's Results settings. The reset entries in the `/web-agent` menu ask for confirmation before deleting the whole scope file, including result-length settings.
 
 ## Pi seems to be loading the wrong copy
 

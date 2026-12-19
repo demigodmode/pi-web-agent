@@ -1,16 +1,19 @@
 export type LengthLimit = 'auto' | 'short' | 'medium' | 'standard' | number;
 
 export type ResultsConfig = {
+  pageStore?: boolean;
   lengthLimit: LengthLimit;
 };
 
 export type ResultsOverride = {
+  pageStore?: boolean;
   lengthLimit?: LengthLimit;
   cleared?: Array<'lengthLimit'>;
 };
 
 export type ResultsConfigFile = {
   results?: {
+    pageStore?: unknown;
     lengthLimit?: unknown;
     cleared?: unknown;
   };
