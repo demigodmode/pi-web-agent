@@ -272,15 +272,22 @@ function continuationResponse(more: More, query: string, state: ExploreResult['c
     const stem = findStem(lower);
     if (!FIND_STOP_WORDS.has(lower) && !originals.has(stem)) originals.set(stem, word);
   }
-  const topic = page.title + ' ' + new URL(page.url).pathname;
+  let topic = page.title;
+  try {
+    topic += ' ' + new URL(page.url).pathname;
+  } catch {
+    // The title still supplies topic words when the stored URL is invalid.
+  }
   const topicTerms = new Set(topic.toLowerCase().match(FIND_WORD)?.map(findStem));
-  const terms = [...originals.keys()].filter(term => !topicTerms.has(term));
+  const allTerms = [...originals.keys()];
+  const terms = allTerms.filter(term => !topicTerms.has(term));
   const queryTerms = terms.length ? [...new Set(query.replace(/https?:\/\/\S+/gi, '').toLowerCase().match(/\S+/g))] : [];
   const ranked = page.passages.map((p, index) => {
     const text = p.text.toLowerCase();
-    const normalized = terms.length ? text.replace(FIND_WORD, findStem) : '';
+    const normalized = allTerms.length ? text.replace(FIND_WORD, findStem) : '';
     const matches = terms.filter(term => normalized.includes(term));
     return { ...p, index, seen: page.seen.has(index), matches,
+      matchesAll: allTerms.every(term => normalized.includes(term)),
       queryScore: queryTerms.filter(term => text.includes(term)).length };
   });
   const present = new Set<string>();
@@ -290,10 +297,12 @@ function continuationResponse(more: More, query: string, state: ExploreResult['c
     if (!count) missing.push(originals.get(term)!);
     else if (count <= ranked.length / 2) present.add(term);
   }
+  if (missing.length && !present.size) return empty(`No passage on this page matches "${more.find}".`);
+  const preferFullMatch = allTerms.length > 0 && !present.size && ranked.some(p => p.matchesAll);
   const candidates = ranked.map(p => ({ ...p, score: p.matches.filter(term => present.has(term)).length }))
-    .filter(p => originals.size ? p.score > 0 : !p.seen)
+    .filter(p => present.size ? p.score > 0 : preferFullMatch ? p.matchesAll : !p.seen)
     .sort((a, b) => b.score - a.score || Number(a.seen) - Number(b.seen) || b.matches.length - a.matches.length || b.queryScore - a.queryScore || a.index - b.index);
-  if (!candidates.length) return empty(originals.size ? `No passage on this page matches "${more.find}".` : 'Nothing more on this page.');
+  if (!candidates.length) return empty('Nothing more on this page.');
   const limit = resolveLengthLimit(results.lengthLimit, model?.contextWindow);
   let available = limit.kind === 'bounded' ? limit.chars : 2700;
   const selected = [];

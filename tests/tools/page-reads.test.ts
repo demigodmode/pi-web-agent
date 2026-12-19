@@ -70,6 +70,19 @@ describe('page read lifetime', () => {
       return read({ query, more: { url, find: text } });
     }
 
+    it('returns the matching passage for a topic word', async () => {
+      const result = await find('coverage');
+      expect(result.continuationNotice).toBeUndefined();
+      expect(result.evidence?.[0].excerpts.map(e => e.text)).toEqual(['Coverage provider config file.']);
+    });
+
+    it('continues with unseen passages when a topic word only occurs in the URL', async () => {
+      const result = await find('guide');
+      expect(result.continuationNotice).toBeUndefined();
+      expect(result.evidence?.[0].alreadyShown).toBe(false);
+      expect(result.evidence?.[0].excerpts.length).toBeGreaterThan(0);
+    });
+
     it.each(['Coverage Thresholds', 'Coverage Thresholds autoUpdate'])('reports a miss for %s', async text => {
       expect(serializeExploreResult(await find(text))).toBe(`No passage on this page matches "${text}".`);
     });
@@ -101,6 +114,17 @@ describe('page read lifetime', () => {
     await read({ query });
     const result = await read({ query, more: { url, find: 'ignoring' } });
     expect(result.evidence?.[0].excerpts[0].text).toBe('These lines are ignored.');
+  });
+
+  it('returns unseen matches for a find containing only common words', async () => {
+    const sections = Array.from({ length: 20 }, (_, i) => `Coverage config for section ${i}. ` + 'Details. '.repeat(40));
+    const { read } = fixture(async () => httpBody([...sections, 'Output formats.'].join('\n\n')));
+    await read({ query });
+    const result = await read({ query, more: { url, find: 'coverage config' } });
+    expect(result.continuationNotice).toBeUndefined();
+    expect(result.evidence?.[0].alreadyShown).toBe(false);
+    expect(result.evidence?.[0].excerpts[0].text).toContain('Coverage config');
+    expect(serializeExploreResult(result)).not.toContain('Output formats.');
   });
 
   it('reports a missing threshold even when coverage appears everywhere', async () => {
