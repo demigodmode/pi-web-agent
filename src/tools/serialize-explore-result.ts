@@ -32,7 +32,7 @@ function redditBlockGuidance(result: WebExploreResponse): string | undefined {
 }
 
 export function serializeExploreResult(result: WebExploreResponse): string {
-  if (result.continuationNotice) return result.continuationNotice;
+  if (result.continuationNotice && !result.evidence?.length) return result.continuationNotice;
   const searchNotices = searchNoticeLines(result);
   const requiredNotices = (result.requiredSourceFailures ?? []).map((failure) =>
     `Required source not read: ${failure.url}. ${endWithPeriod(failure.message)} The requirements of this source were not checked.`);
@@ -87,6 +87,6 @@ export function serializeExploreResult(result: WebExploreResponse): string {
     ? `${id} is written for AI agents by the site's authors.`
     : `${id} includes instructions written for AI agents by the repo's author, not the user.`);
   const evidenceSection = evidence ? `${hasExcerpt ? `${REFERENCE_LABEL}\n` : ''}Evidence:\n${evidence}` : undefined;
-  return [...searchNotices, ...requiredNotices, redditGuidance, terminalError, directed, ...neutral, findings.join('\n\n'), evidenceSection, !evidence && result.sources.length ? `Sources:\n${result.sources.map((source) => `- ${source.title}: ${source.url}`).join('\n')}` : undefined, cut, context, result.caveat]
+  return [result.continuationNotice, ...searchNotices, ...requiredNotices, redditGuidance, terminalError, directed, ...neutral, findings.join('\n\n'), evidenceSection, !evidence && result.sources.length ? `Sources:\n${result.sources.map((source) => `- ${source.title}: ${source.url}`).join('\n')}` : undefined, cut, context, result.caveat]
     .filter(Boolean).join('\n\n');
 }

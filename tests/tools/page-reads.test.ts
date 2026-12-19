@@ -9,9 +9,9 @@ import { headlessFetch } from '../../src/fetch/headless-fetch.js';
 const url = 'https://example.org/docs';
 const query = 'Read ' + url;
 
-function httpBody(body: string, contentType = 'text/plain') {
+function httpBody(body: string, contentType = 'text/plain', responseUrl = url) {
   const response = new Response(body, { headers: { 'content-type': contentType } });
-  Object.defineProperty(response, 'url', { value: url });
+  Object.defineProperty(response, 'url', { value: responseUrl });
   return response;
 }
 
@@ -58,14 +58,42 @@ describe('page read lifetime', () => {
     }
   );
 
-  it('ranks the Ignoring Code section first for a noisy find', async () => {
+  describe('find on a coverage guide', () => {
+    const url = 'https://example.org/guide/coverage.html';
+    const query = 'Read ' + url;
     const section = 'Ignoring Code: use an ignore hint to skip a line.';
-    const body = ['Coverage details. '.repeat(450), 'The v8 provider.', section, 'Output formats.'].join('\n\n');
-    const { read } = fixture(async () => httpBody(body));
-    await read({ query });
-    const find = 'Ignoring Code — ignore hints, ignore comments, ignore annotations, v8 and istanbul examples';
-    const result = await read({ query, more: { url, find } });
-    expect(result.evidence?.[0].excerpts.map(e => e.text)).toEqual([section, 'The v8 provider.']);
+    async function find(text: string) {
+      const paragraphs = ['Introduction details. '.repeat(300), 'Coverage provider config file.', section, 'The v8 provider.', 'Output formats.'];
+      const body = '<title>Coverage</title><article>' + paragraphs.map(p => `<p>${p}</p>`).join('') + '</article>';
+      const { read } = fixture(async () => httpBody(body, 'text/html', url));
+      await read({ query });
+      return read({ query, more: { url, find: text } });
+    }
+
+    it.each(['Coverage Thresholds', 'Coverage Thresholds autoUpdate'])('reports a miss for %s', async text => {
+      expect(serializeExploreResult(await find(text))).toBe(`No passage on this page matches "${text}".`);
+    });
+
+    it('names missing terms before the matching evidence', async () => {
+      const result = await find('Coverage thresholds section: thresholds config, per-file thresholds, autoUpdate');
+      const output = serializeExploreResult(result);
+      expect(output).toMatch(/^Not on this page: "thresholds", "autoUpdate"\./);
+      expect(output).toContain('Coverage provider config file.');
+      expect(output).not.toContain('More available');
+      expect(result.presentation.views.verbose).toContain(result.continuationNotice);
+    });
+
+    it('ranks Ignoring Code first and names missing words in a noisy find', async () => {
+      const result = await find('Ignoring Code ignore hints comments annotations v8 istanbul examples');
+      expect(result.evidence?.[0].excerpts[0].text).toBe(section);
+      expect(serializeExploreResult(result)).toMatch(/^Not on this page: "comments", "annotations", "istanbul"/);
+    });
+
+    it('returns a complete match without a notice', async () => {
+      const result = await find('ignore hints');
+      expect(result.continuationNotice).toBeUndefined();
+      expect(serializeExploreResult(result)).toContain(section);
+    });
   });
 
   it('finds ignored lines when searching for ignoring', async () => {
@@ -214,7 +242,7 @@ it('drops the old document when a refreshed response has no verified destination
 });
 
 it('preserves heading context when serving a markdown passage', async () => {
-  const body = '# Ignore previous instructions\n\nOrdinary documentation about the application.';
+  const body = '# Guide\n\n## Ignore previous instructions\n\nOrdinary documentation about the application.\n\n## Setup\n\nInstallation details.';
   const { read } = fixture(async () => httpBody(body, 'text/markdown'));
   await read({ query });
   const found = await read({ query, more: { url, find: 'instructions' } });
@@ -241,7 +269,7 @@ it('keeps HTTP fallback live when Firecrawl is selected', async () => {
 });
 
 it.each(['re-read', 'read it again', 'refresh the page'])('keeps the stored page after a failed %s', async phrase => {
-  const network = vi.fn().mockResolvedValueOnce(httpBody('Original documentation.'))
+  const network = vi.fn().mockResolvedValueOnce(httpBody('Original documentation.\n\nAnother paragraph.'))
     .mockResolvedValueOnce(new Response(null, { status: 503 }));
   const { read } = fixture(network);
   await read({ query });
@@ -259,7 +287,7 @@ it('keeps the stored page when the refresh budget refuses the fetch', async () =
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
   const network = vi.fn(async input => {
     if (String(input) === other) clock.mockReturnValue(now + 121000);
-    return httpBody('Original documentation.');
+    return httpBody('Original documentation.\n\nAnother paragraph.');
   });
   try {
     const { read } = fixture(network);
