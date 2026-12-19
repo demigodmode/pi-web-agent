@@ -46,7 +46,32 @@ describe('page read lifetime', () => {
     }
     resume.resolve();
     await pending;
-    expect((await read({ query, more: { url } })).continuationNotice).toContain('no longer stored');
+    expect((await read({ query, more: { url } })).continuationNotice).toContain('not stored in this session');
+  });
+
+  it.each(['what does it say about coverage thresholds', 'thresholds', 'threshold config'])(
+    'finds the threshold section for "%s"', async find => {
+      const { read } = fixture(async () => httpBody('Coverage config details. '.repeat(250) + '\n\nThe threshold is 80%.'));
+      await read({ query });
+      const result = await read({ query, more: { url, find } });
+      expect(result.evidence?.[0].excerpts.map(e => e.text)).toEqual(['The threshold is 80%.']);
+    }
+  );
+
+  it('reports a missing threshold even when coverage appears everywhere', async () => {
+    const { read } = fixture(async () => httpBody('Coverage details. '.repeat(450)));
+    await read({ query });
+    const result = await read({ query, more: { url, find: 'coverage thresholds' } });
+    expect(result.continuationNotice).toBe('No passage on this page matches "coverage thresholds".');
+    expect(serializeExploreResult(result)).not.toContain('More available');
+  });
+
+  it('continues with unseen passages for a stopword-only find', async () => {
+    const { read } = fixture(async () => httpBody('Useful page information. '.repeat(250) + '\n\nA rare phrase at the end.'));
+    await read({ query });
+    const result = await read({ query, more: { url, find: 'what about it' } });
+    expect(result.evidence?.[0].alreadyShown).toBe(false);
+    expect(result.evidence?.[0].excerpts.length).toBeGreaterThan(0);
   });
 
   it('drops cancelled history, then distinguishes repeated matches and exhaustion', async () => {
@@ -57,9 +82,12 @@ describe('page read lifetime', () => {
       if (pause) { started.resolve(); await resume.promise; }
     });
     await read({ query });
-    pause = true;
     const controller = new AbortController();
-    const more = { url, find: 'rare' };
+    const more = { url, find: 'rare phrase' };
+    const miss = await read({ query, more: { url, find: 'rare missing term' } });
+    expect(miss.continuationNotice).toBe('No passage on this page matches "rare missing term".');
+    expect(serializeExploreResult(miss)).not.toContain('More available');
+    pause = true;
     const pending = read({ query, more, signal: controller.signal });
     await started.promise;
     controller.abort();
@@ -102,7 +130,7 @@ describe('browser-only page', () => {
       const repeat = await read({ query });
       expect(repeat.evidence?.[0].reused).toBe(true);
       expect(repeat.metadata?.budget?.fetches).toBe(0);
-    } else expect(result.continuationNotice).toContain('no longer stored');
+    } else expect(result.continuationNotice).toContain('not stored in this session');
     expect(launchBrowser).toHaveBeenCalledTimes(1);
   });
 });
@@ -156,7 +184,7 @@ it('reports a changed destination policy on repeat and continuation', async () =
   await read({ query });
   blocked = true;
   expect((await read({ query })).requiredSourceFailures?.[0]).toMatchObject({ code: error.code });
-  expect((await read({ query, more: { url } })).continuationNotice).toContain('no longer stored');
+  expect((await read({ query, more: { url } })).continuationNotice).toContain('not stored in this session');
   expect(network).toHaveBeenCalledTimes(1);
 });
 
@@ -165,7 +193,7 @@ it('drops the old document when a refreshed response has no verified destination
   const { read } = fixture(network);
   await read({ query });
   await read({ query: query + ' check again' });
-  expect((await read({ query, more: { url } })).continuationNotice).toContain('no longer stored');
+  expect((await read({ query, more: { url } })).continuationNotice).toContain('not stored in this session');
 });
 
 it('preserves heading context when serving a markdown passage', async () => {
@@ -190,7 +218,7 @@ it('keeps HTTP fallback live when Firecrawl is selected', async () => {
     const read = createWebExploreTool({ explore: workflow });
     await read({ query });
     await read({ query });
-    expect((await read({ query, more: { url } })).continuationNotice).toContain('no longer stored');
+    expect((await read({ query, more: { url } })).continuationNotice).toContain('not stored in this session');
     expect(network).toHaveBeenCalledTimes(2);
   } finally { await workflow.close(); }
 });

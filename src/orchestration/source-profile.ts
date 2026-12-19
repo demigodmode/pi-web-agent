@@ -107,8 +107,8 @@ export function retrievalProfile(rawUrl: string): SourceProfile {
   return profile('unknown', 'unknown', false);
 }
 
-const QUESTION_WORDS = new Set(
-  'how do does i about what is make the in a an on and then read compare return use get set with for to of my can should why when where which it this that not or'.split(' ')
+export const QUESTION_WORDS: ReadonlySet<string> = new Set(
+  'how do does i about what is make the in a an on and then read compare return use get set with for to of my can should why when where which say it this that not or'.split(' ')
 );
 
 export function requestProjectNames(query: string): ReadonlySet<string> {

@@ -8,7 +8,7 @@ The format is intentionally simple and release-oriented.
 
 ### Added
 - Direct text, HTML and browser reads can be reused for 30 minutes in the same session. Ask to "check again" for a fresh read.
-- Pass `more.url` to read the next passages from a stored page, or add `more.find` to look for specific text.
+- Pass `more.url` to read the next passages from a stored page, or add `more.find` to look for specific text. It tells you when no passage matches.
 - Type a path to a PDF on your disk (Linux or macOS style) and `web_explore` reads it like a pasted PDF link. Absolute paths, `~/` paths and `file://` links ending in `.pdf` count, and paths in backticks or double quotes can have spaces. Only paths you type in your own messages are read; paths from pages or search results never are. Relative paths aren't resolved, and local paths are kept out of search queries.
 - An opt-in Context.dev search backend with query-relevant Highlights for `web_explore`. Set `CONTEXT_DEV_API_KEY` and select `context` under Backends or list it in fanout. The key alone does not turn it on.
 - A `firecrawl` search backend for [Firecrawl](https://www.firecrawl.dev/?utm_source=pi-web-agent&utm_medium=integration) (#151). It's opt-in: set `PI_WEB_AGENT_FIRECRAWL_API_KEY` (the key Firecrawl fetch already reads) and select `firecrawl` under Backends or list it in fanout. The key alone doesn't turn it on.
@@ -17,6 +17,7 @@ The format is intentionally simple and release-oriented.
 - None.
 
 ### Fixed
+- Saving or resetting Results settings now uses the same name as the menu.
 - Search results backed by project docs no longer warn about source authority. Pasted links are left out of that check (#103).
 - Search excerpts keep more of the explanation or example that matches the question when space is tight (#133).
 - An API key with a stray newline no longer shows up in search errors or doctor output; the message says the key can't be sent in a header.

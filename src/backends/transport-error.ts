@@ -14,12 +14,12 @@ const URL_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi;
 const UNSENDABLE_KEY = "the API key contains characters that can't be sent in a header (check for a stray newline)";
 const UNSENDABLE_HEADER = "a request header has a value that can't be sent (check for a stray newline)";
 
-export function describeTransportError(thrown: unknown, secrets: readonly (string | undefined)[] = []): string {
+export function describeTransportError(thrown: unknown, secrets: readonly (string | undefined)[] = [], fallback?: string): string {
   const raw = thrown instanceof Error ? thrown.message : String(thrown);
   if (HEADER_VALUE_ERROR.test(raw)) {
     return secrets.some((secret) => secret?.trim()) ? UNSENDABLE_KEY : UNSENDABLE_HEADER;
   }
-  return redactSecrets(raw, secrets);
+  return fallback ?? redactSecrets(raw, secrets);
 }
 
 /**

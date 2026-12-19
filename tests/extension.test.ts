@@ -1009,7 +1009,7 @@ describe('Pi extension entrypoint', () => {
     await pending;
     await shutdown;
     const more = await createWebExploreTool({ explore: workflow })({ query: 'next', more: { url } });
-    expect(more.continuationNotice).toContain('no longer stored');
+    expect(more.continuationNotice).toContain('not stored in this session');
   });
 
   it('closes the current workflow on session shutdown', async () => {
@@ -1470,8 +1470,8 @@ describe('follow-up reads through the registered tool', () => {
     expect(new Set(chunks).size).toBe(chunks.length);
     expect(paragraph).toContain(chunks.join(''));
     expect((await read('again', { url, find: 'Rare' })).content[0].text).toContain('already shown');
-    expect((await read('more', { url, find: 'latest' })).content[0].text).toContain('No other match');
-    expect((await read('more', { url: 'https://www.example.org/a' })).content[0].text).toContain('no longer stored');
+    expect((await read('more', { url, find: 'latest' })).content[0].text).toContain('No passage on this page matches');
+    expect((await read('more', { url: 'https://www.example.org/a' })).content[0].text).toContain('not stored in this session');
     expect((await read('Read ' + url)).details.evidence[0].reused).toBe(true);
     expect(network).toHaveBeenCalledTimes(1);
     for (const phrase of ['check again', 'has it changed', 'anything new']) {

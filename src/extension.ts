@@ -81,6 +81,7 @@ async function getEffectiveBackendConfig(pi: ExtensionAPI): Promise<BackendConfi
   }
 }
 
+import { extractLocalPdfLinks } from './orchestration/local-pdf-links.js';
 import { createLocalPdfGrant, type LocalPdfGrant } from './orchestration/local-pdf-grant.js';
 
 export default function extension(pi: ExtensionAPI) {
@@ -176,7 +177,7 @@ export default function extension(pi: ExtensionAPI) {
       configuredSession.cachedWorkflow = createResearchWorkflow({ backendConfig, repoCache: configuredSession.repoCache, allowLocalPdf: (url) => grant.allows(url) });
       if (configuredSession.shutdownDeadline !== undefined) configuredSession.cachedWorkflow.disposePages?.();
       configuredSession.workflows.add(configuredSession.cachedWorkflow);
-      configuredSession.cachedWebExplore = createWebExploreTool({ explore: leased(configuredSession.cachedWorkflow), now });
+      configuredSession.cachedWebExplore = createWebExploreTool({ explore: leased(configuredSession.cachedWorkflow), prepareQuery: grant.prepareQuery, now });
     }
 
     return configuredSession.cachedWebExplore;
@@ -186,8 +187,11 @@ export default function extension(pi: ExtensionAPI) {
     // Older pi builds leave messageType unset, so only an explicit non-user start is skipped.
     // Custom messages that start a run have no prompt text to check.
     if (event.messageType !== undefined && event.messageType !== 'user') return;
-    if (typeof event.prompt !== 'string' || !promptHasRedditLink(event.prompt)) return;
-    event.systemPromptOptions.sections[REDDIT_LINK_NOTE_SECTION] = REDDIT_LINK_NOTE;
+    if (typeof event.prompt !== 'string') return;
+    if (promptHasRedditLink(event.prompt)) event.systemPromptOptions.sections[REDDIT_LINK_NOTE_SECTION] = REDDIT_LINK_NOTE;
+    if (extractLocalPdfLinks(event.prompt).some(link => !link.problem)) {
+      event.systemPromptOptions.sections.local_pdf_note = "Pass the local PDF path to web_explore unchanged. Keep quotes around paths with spaces. Don't read the file with bash or scripts.";
+    }
   });
 
   pi.on('session_shutdown', async () => {

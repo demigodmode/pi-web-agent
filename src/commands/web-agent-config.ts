@@ -1441,7 +1441,7 @@ export function registerWebAgentConfigCommands(pi: ExtensionAPI, deps: CommandDe
 
         if (result.action === 'reset-results') {
           await resetResults(result.scope);
-          ctx.ui.notify(`Reset ${result.scope} result-length config`, 'info');
+          ctx.ui.notify(`Reset ${result.scope} Results settings`, 'info');
           return;
         }
 
@@ -1467,7 +1467,7 @@ export function registerWebAgentConfigCommands(pi: ExtensionAPI, deps: CommandDe
 
         if (section === 'results' && result.action === 'save-results') {
           await saveResults(result.scope, result.override);
-          ctx.ui.notify(`Saved ${result.scope} result-length config`, 'info');
+          ctx.ui.notify(`Saved ${result.scope} Results settings`, 'info');
           return;
         }
 
