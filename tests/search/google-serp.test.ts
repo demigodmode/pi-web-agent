@@ -269,3 +269,17 @@ describe('google-serp search', () => {
     });
   });
 });
+
+describe('google-serp envelope redaction', () => {
+  it('keeps the key out of an error envelope that quotes it', async () => {
+    const result = await createGoogleSerpSearchTool({
+      baseUrl: ENDPOINT,
+      apiKey: 'GSERP-KEY-SECRET',
+      fetchImpl: vi.fn().mockResolvedValue(response({ status: 1001, error: 'bad key GSERP-KEY-SECRET', organic: [] }))
+    })({ query: 'q' });
+
+    expect(result.status).toBe('error');
+    expect(result.error?.message).toContain('[redacted]');
+    expect(JSON.stringify(result)).not.toContain('GSERP-KEY-SECRET');
+  });
+});

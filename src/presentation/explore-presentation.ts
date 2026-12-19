@@ -147,6 +147,7 @@ function buildLegacyExplorePresentation(result: WebExploreResponse): Presentatio
     .filter((line) => line !== undefined)
     .join('\n');
   const verbose = [
+    ...(result.evidence ?? []).filter(item => item.reused).map(item => `${item.id} from this session's earlier read`),
     ...searchNotices,
     ...notices,
     safety.directed,
@@ -246,6 +247,10 @@ function spaceCutNotice(result: WebExploreResponse) {
 
 /** Terminal-only views built from execution-time statistics; full evidence stays on the response. */
 export function buildExplorePresentation(result: WebExploreResponse): PresentationEnvelope {
+  const notice = result.continuationNotice && sanitizeTerminalText(result.continuationNotice);
+  if (notice && !result.evidence?.length) {
+    return { mode: 'compact', views: { compact: notice, preview: notice, verbose: notice } };
+  }
   const summary = summaryLine(result);
   const stats = result.metadata?.presentationStats;
   if (!summary || !stats) return buildLegacyExplorePresentation(result);
@@ -258,12 +263,13 @@ export function buildExplorePresentation(result: WebExploreResponse): Presentati
   const limitation = !error && result.caveat ? sanitizeTerminalText(result.caveat) : undefined;
   const searchNotices = searchNoticeLines(result, sanitizeTerminalText);
   const researchContext = formatResearchContext(result.metadata).join('\n');
-  const compact = [summary, ...searchNotices, ...compactNotices, safety.directed, error ?? (noEvidence ? 'No usable evidence found.' : limitation)].filter(Boolean).join('\n');
+  const compact = [notice, summary, ...searchNotices, ...compactNotices, safety.directed, error ?? (noEvidence ? 'No usable evidence found.' : limitation)].filter(Boolean).join('\n');
   const previewFindings = result.findings.slice(0, 3).map((finding) =>
     `- ${clipTerminalText(sanitizeTerminalText(finding), 240)}`
   );
   const displayQueries = stats.executedQueries.map((query) => safeDisplayQuery(query)).filter(Boolean);
   const preview = [
+    notice,
     summary,
     ...searchNotices,
     ...failureNotices,
@@ -279,6 +285,8 @@ export function buildExplorePresentation(result: WebExploreResponse): Presentati
     .filter((entry): entry is [keyof typeof methodLabels, number] => entry[1] !== undefined && entry[1] > 0)
     .map(([method, count]) => `${methodLabels[method]}: ${count}`);
   const verbose = [
+    notice,
+    ...(result.evidence ?? []).filter(item => item.reused).map(item => `${item.id} from this session's earlier read`),
     summary,
     ...searchNotices,
     ...failureNotices,

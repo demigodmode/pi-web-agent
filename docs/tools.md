@@ -14,6 +14,10 @@ These are checks, not a sandbox. See [Running safely](/safety) for what they don
 
 ## `web_explore`
 
+The required `query` describes the research question. To continue an earlier direct HTTP text, HTML or rendered page read, pass `more: { url }` alongside it. Add `find` inside `more` to look for matching passages. Follow-ups stay local even if the page expired or the query contains another link.
+
+Direct reads can reuse a page for 30 minutes. Include "check again" with the link to fetch it fresh. Set `results.pageStore` to `false` to clear and disable the in-memory store on the next call. PDF, YouTube, GitHub reader, Firecrawl and repo results are outside the store.
+
 Use `web_explore` for web research questions:
 
 - current docs lookups
@@ -29,9 +33,10 @@ Internally, `web_explore` can do a few things:
 - read HTTP/HTTPS links from the prompt before search
 - strip common tracking params from direct links
 - plan search queries
-- run web search through the configured search backend: DuckDuckGo, SearXNG, degoog, Brave, You.com, Exa, Tavily, Parallel, Keenable, or Google SERP
+- run web search through the configured search backend: DuckDuckGo, SearXNG, degoog, Brave, You.com, Exa, Context (opt-in), Tavily, Parallel, Keenable, Firecrawl, or Google SERP
 - optionally fan search across multiple configured providers at once when fanout is enabled, dedupe and rerank the merged results
 - read GitHub, PDF, and YouTube links through dedicated readers instead of scraping the page
+- read a PDF on your disk when you type its absolute path, `~/` path, or `file://` link in your own message
 - clone and search a GitHub repo when you paste a repo or folder link
 - pick candidate pages
 - prefer forum/thread sources when the query asks for discussions

@@ -1,6 +1,6 @@
 {
   "name": "@demigodmode/pi-web-agent",
-  "version": "1.18.1",
+  "version": "1.19.0",
   "description": "Pi package for reliable web access with explicit search, fetch, and headless boundaries.",
   "type": "module",
   "main": "./dist/extension.js",
@@ -29,6 +29,7 @@
     "brave-search",
     "you-com",
     "exa",
+    "context",
     "tavily",
     "keenable",
     "firecrawl"
@@ -69,6 +70,7 @@
     "cheerio": "^1.1.0",
     "jsdom": "^26.0.0",
     "playwright": "^1.60.0",
+    "tldts": "^6.1.86",
     "undici": "^8.12.4",
     "unpdf": "^1.8.1",
     "youtube-caption-extractor": "^1.10.2"

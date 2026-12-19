@@ -32,6 +32,7 @@ function redditBlockGuidance(result: WebExploreResponse): string | undefined {
 }
 
 export function serializeExploreResult(result: WebExploreResponse): string {
+  if (result.continuationNotice && !result.evidence?.length) return result.continuationNotice;
   const searchNotices = searchNoticeLines(result);
   const requiredNotices = (result.requiredSourceFailures ?? []).map((failure) =>
     `Required source not read: ${failure.url}. ${endWithPeriod(failure.message)} The requirements of this source were not checked.`);
@@ -65,6 +66,9 @@ export function serializeExploreResult(result: WebExploreResponse): string {
     }
     return [
       `[${item.id}] ${item.title}: ${item.url}`,
+      item.reused && item.retrievedAt ? `  (read ${Math.max(0, Math.floor((Date.now() - Date.parse(item.retrievedAt)) / 60000))} min ago in this session)` : undefined,
+      item.alreadyShown ? '  (already shown)' : undefined,
+      item.moreUrl ? `  More available: use more.url = ${JSON.stringify(item.moreUrl)} to read further.` : undefined,
       item.retrievalCut ? '  (document longer than what was read)' : undefined,
       ...item.excerpts.map((excerpt) => {
         const matched = matchFlaggedParagraphs(excerpt.text, item.safety?.markedParagraphs ?? []);
@@ -83,6 +87,6 @@ export function serializeExploreResult(result: WebExploreResponse): string {
     ? `${id} is written for AI agents by the site's authors.`
     : `${id} includes instructions written for AI agents by the repo's author, not the user.`);
   const evidenceSection = evidence ? `${hasExcerpt ? `${REFERENCE_LABEL}\n` : ''}Evidence:\n${evidence}` : undefined;
-  return [...searchNotices, ...requiredNotices, redditGuidance, terminalError, directed, ...neutral, findings.join('\n\n'), evidenceSection, !evidence && result.sources.length ? `Sources:\n${result.sources.map((source) => `- ${source.title}: ${source.url}`).join('\n')}` : undefined, cut, context, result.caveat]
+  return [result.continuationNotice, ...searchNotices, ...requiredNotices, redditGuidance, terminalError, directed, ...neutral, findings.join('\n\n'), evidenceSection, !evidence && result.sources.length ? `Sources:\n${result.sources.map((source) => `- ${source.title}: ${source.url}`).join('\n')}` : undefined, cut, context, result.caveat]
     .filter(Boolean).join('\n\n');
 }

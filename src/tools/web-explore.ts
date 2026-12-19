@@ -1,3 +1,7 @@
+import { QUESTION_WORDS } from '../orchestration/source-profile.js';
+import { prepareLocalPdfQuery } from '../orchestration/local-pdf-links.js';
+import { bindings, type More, type StoredPage, type PageStore } from '../cache/page-store.js';
+import { resolveLengthLimit } from '../results/length.js';
 import { createResearchWorkflow } from '../orchestration/index.js';
 import { synthesizeAnswer } from '../orchestration/answer-synthesizer.js';
 import type { ResearchEvidence } from '../orchestration/research-types.js';
@@ -51,8 +55,9 @@ function toPublicResponse(response: WebExploreResponse): WebExploreResponse & { 
   return { ...redacted, presentation: buildExplorePresentation(redacted) };
 }
 
-type ExploreInput = { query: string; signal?: AbortSignal; onProgress?: (event: ResearchProgress) => void };
+type ExploreInput = { more?: More; pageStore?: boolean; query: string; signal?: AbortSignal; onProgress?: (event: ResearchProgress) => void };
 type ExploreResult = {
+  continuation?: { page?: StoredPage; store?: PageStore };
   decision: { action: 'answer' | 'research-again' | 'escalate-headless' };
   evidence: ResearchEvidence[];
   workerPass: unknown;
@@ -68,9 +73,11 @@ type ExploreResult = {
 type ExploreRunner = (input: ExploreInput) => Promise<ExploreResult>;
 
 export function createWebExploreTool({
+  prepareQuery = prepareLocalPdfQuery,
   explore,
   now = () => performance.now()
 }: {
+  prepareQuery?: (text: string) => { query: string; unresolved: boolean };
   explore?:
     | {
         run: ExploreRunner;
@@ -88,11 +95,11 @@ export function createWebExploreTool({
     return runExplore;
   };
 
-  return async function webExplore({ query, signal, onProgress, startedAt, results = DEFAULT_RESULTS_CONFIG, modelContext }: { query: string; signal?: AbortSignal; onProgress?: (event: ResearchProgress) => void; startedAt?: number; results?: ResultsConfig; modelContext?: ModelContext }) {
+  return async function webExplore({ query, more, signal, onProgress, startedAt, results = DEFAULT_RESULTS_CONFIG, modelContext }: { more?: More; query: string; signal?: AbortSignal; onProgress?: (event: ResearchProgress) => void; startedAt?: number; results?: ResultsConfig; modelContext?: ModelContext }) {
     const localStartedAt = now();
     const durationMs = () => Math.max(0, now() - (startedAt ?? localStartedAt));
     throwIfAborted(signal);
-    const secret = detectInputSecret(query);
+    const secret = detectInputSecret(query) ?? detectInputSecret(more?.url ?? '') ?? detectInputSecret(more?.find ?? '');
     if (secret) return toPublicResponse({ ...secretRefusal(secret), durationMs: durationMs() });
     const normalizedQuery = query.trim();
 
@@ -111,11 +118,21 @@ export function createWebExploreTool({
     const safeProgress = onProgress ? (event: ResearchProgress) => {
       try { onProgress(event); } catch { /* Display callbacks must not fail research. */ }
     } : undefined;
-    const run = getRunExplore()({ query: normalizedQuery, ...(signal ? { signal } : {}), ...(safeProgress ? { onProgress: safeProgress } : {}) });
+    const prepared = more ? { query: normalizedQuery, unresolved: false } : prepareQuery(normalizedQuery);
+    if (prepared.unresolved) return toPublicResponse({ status: 'error', sources: [], findings: [], durationMs: durationMs(),
+      error: { code: 'LOCAL_PDF_UNRESOLVED', message: 'Could not resolve the local PDF path. Pass the path exactly as the user typed it, keeping quotes around paths with spaces.' } });
+    const run = getRunExplore()({ query: prepared.query, ...(more ? { more } : {}), ...(results.pageStore === false ? { pageStore: false } : {}), ...(signal ? { signal } : {}), ...(safeProgress ? { onProgress: safeProgress } : {}) });
     // Backstop: Pi waits for this promise, so answer the cancel right away even if
     // some layer underneath is slow to stop. The run itself keeps its lease in
     // extension.ts until it really settles.
     const result = signal ? await raceAbort(run, signal) : await run;
+    throwIfAborted(signal);
+    if (more) {
+      const pagesRead = result.continuation?.page && result.continuation.store?.current(result.continuation.page) ? 1 : 0;
+      safeProgress?.({ phase: 'complete', state: 'settled', searches: 0, fetches: 0, headless: 0, pagesRead, failedReads: 0 });
+      throwIfAborted(signal);
+      return continuationResponse(more, normalizedQuery, result.continuation, results, modelContext, durationMs());
+    }
     const counts = result.metadata?.budget ?? {
       searches: result.metadata?.searchPasses ?? 0,
       fetches: result.metadata?.fetchedPages ?? 0,
@@ -123,6 +140,7 @@ export function createWebExploreTool({
     };
     const presentationStats = result.metadata?.presentationStats;
     safeProgress?.({ phase: 'complete', state: 'settled', searches: counts.searches, fetches: counts.fetches, headless: counts.headless, ...(presentationStats ? { pagesRead: presentationStats.pagesRead, failedReads: presentationStats.failedReads } : {}) });
+    throwIfAborted(signal);
     if (result.terminalFailure) {
       const required = result.requiredSourceEvidence ?? [];
       const publicEvidence = required;
@@ -218,5 +236,92 @@ function allocatePublicResponse(base: WebExploreResponse, rawEvidence: ResearchE
       resultLength: { setting: results.lengthLimit, ...(allocation.effectiveChars !== undefined ? { effectiveChars: allocation.effectiveChars } : {}), contentChars: allocation.modelResult.contentChars, requiredOverflowChars: allocation.requiredOverflowChars, cutSourceIds: allocation.cutSourceIds }
     }
   };
+  for (const [index, item] of rawEvidence.entries()) {
+    const binding = bindings.get(item);
+    const emitted = response.evidence?.[index];
+    if (emitted && item.reused) emitted.reused = true;
+    if (!binding || !emitted || !binding.store.current(binding.page)) continue;
+    const { page } = binding;
+    binding.store.recordExcerpts(page, emitted.excerpts);
+    if (moreAvailable(page)) emitted.moreUrl = page.requested;
+  }
   return { ...response, presentation: buildExplorePresentation(response) };
+}
+
+function moreAvailable(page: StoredPage, additionalSeen = 0) {
+  return page.seen.size + additionalSeen < page.passages.length &&
+    [page.requested, page.url].every(url => redactUrlForDisplay(url) === url);
+}
+
+const FIND_WORD = /[\p{L}\p{N}_]+/gu;
+const FIND_STOP_WORDS = new Set([...QUESTION_WORDS, 'section', 'page', 'part', 'find', 'explain', 'talk', 'mention', 'per']);
+
+function findStem(word: string) {
+  if (word.length <= 3 || word.endsWith('ss')) return word;
+  const singular = word.replace(/(ch|sh|ss|x|z)es$|s$/, '$1');
+  return singular.replace(/^(.{4,}?)(?:ing|ed|e)$/u, '$1');
+}
+
+function continuationResponse(more: More, query: string, state: ExploreResult['continuation'], results: ResultsConfig, model: ModelContext | undefined, durationMs: number) {
+  const page = state?.page;
+  const empty = (message: string) => toPublicResponse({ status: 'ok', sources: [], findings: [], continuationNotice: message, durationMs });
+  if (!page || !state?.store?.current(page)) return empty('That page is not stored in this session. Call again without `more` to read it.');
+  const originals = new Map<string, string>();
+  for (const word of more.find?.match(FIND_WORD) ?? []) {
+    const lower = word.toLowerCase();
+    const stem = findStem(lower);
+    if (!FIND_STOP_WORDS.has(lower) && !originals.has(stem)) originals.set(stem, word);
+  }
+  let topic = page.title;
+  try {
+    topic += ' ' + new URL(page.url).pathname;
+  } catch {
+    // The title still supplies topic words when the stored URL is invalid.
+  }
+  const topicTerms = new Set(topic.toLowerCase().match(FIND_WORD)?.map(findStem));
+  const allTerms = [...originals.keys()];
+  const terms = allTerms.filter(term => !topicTerms.has(term));
+  const queryTerms = terms.length ? [...new Set(query.replace(/https?:\/\/\S+/gi, '').toLowerCase().match(/\S+/g))] : [];
+  const ranked = page.passages.map((p, index) => {
+    const text = p.text.toLowerCase();
+    const normalized = allTerms.length ? text.replace(FIND_WORD, findStem) : '';
+    const matches = terms.filter(term => normalized.includes(term));
+    return { ...p, index, seen: page.seen.has(index), matches,
+      matchesAll: allTerms.every(term => normalized.includes(term)),
+      queryScore: queryTerms.filter(term => text.includes(term)).length };
+  });
+  const present = new Set<string>();
+  const missing: string[] = [];
+  for (const term of terms) {
+    const count = ranked.filter(p => p.matches.includes(term)).length;
+    if (!count) missing.push(originals.get(term)!);
+    else if (count <= ranked.length / 2) present.add(term);
+  }
+  if (missing.length && !present.size) return empty(`No passage on this page matches "${more.find}".`);
+  const preferFullMatch = allTerms.length > 0 && !present.size && ranked.some(p => p.matchesAll);
+  const candidates = ranked.map(p => ({ ...p, score: p.matches.filter(term => present.has(term)).length }))
+    .filter(p => present.size ? p.score > 0 : preferFullMatch ? p.matchesAll : !p.seen)
+    .sort((a, b) => b.score - a.score || Number(a.seen) - Number(b.seen) || b.matches.length - a.matches.length || b.queryScore - a.queryScore || a.index - b.index);
+  if (!candidates.length) return empty('Nothing more on this page.');
+  const limit = resolveLengthLimit(results.lengthLimit, model?.contextWindow);
+  let available = limit.kind === 'bounded' ? limit.chars : 2700;
+  const selected = [];
+  for (const p of candidates) {
+    if (p.seen !== candidates[0].seen) break;
+    const size = Array.from(p.text).length + Number(selected.length > 0);
+    if (size > available) break;
+    selected.push(p);
+    available -= size;
+  }
+  const source = { title: page.title, url: page.url, requestedUrl: page.requested, method: page.method };
+  const showHint = !missing.length && moreAvailable(page, selected.filter(p => !p.seen).length);
+  const response = toPublicResponse({ status: 'ok', sources: [source], findings: [], durationMs,
+    ...(missing.length ? { continuationNotice: `Not on this page: ${missing.map(word => JSON.stringify(word)).join(', ')}. Showing passages that match the other words.` } : {}),
+    metadata: { searchPasses: 0, fetchedPages: 0, headlessAttempts: 0, exhaustedBudget: false,
+      presentationStats: { searches: 0, executedQueries: [], pagesRead: 1, failedReads: 0, methods: { [page.method]: 1 } } },
+    evidence: [{ ...source, id: 'S1', reused: true, retrievedAt: page.retrievedAt, retrievalCut: page.retrievalCut,
+      excerpts: selected.map(p => ({ text: p.text })), alreadyShown: selected[0]?.seen, ...(showHint ? { moreUrl: page.requested } : {}),
+      safety: { markedParagraphs: selected.flatMap(p => p.safety.flaggedParagraphs), agentNotes: selected[0]?.safety.agentNotes ?? [] } }] });
+  for (const p of selected) page.seen.add(p.index);
+  return response;
 }

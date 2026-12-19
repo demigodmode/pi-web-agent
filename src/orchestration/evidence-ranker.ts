@@ -1,7 +1,11 @@
 import type { ResearchEvidence } from './research-types.js';
 
-function sourceRank(sourceKind: ResearchEvidence['sourceKind']) {
-  switch (sourceKind) {
+export function retrievalKind(evidence: ResearchEvidence) {
+  return evidence.rankingKind ?? evidence.sourceKind;
+}
+
+function sourceRank(evidence: ResearchEvidence) {
+  switch (retrievalKind(evidence)) {
     case 'official-docs':
       return 0;
     case 'official-api':
@@ -25,16 +29,16 @@ export function rankEvidence(evidence: ResearchEvidence[]) {
   const bestByUrl = new Map<string, ResearchEvidence>();
   for (const item of evidence) {
     const current = bestByUrl.get(item.url);
-    if (!current || sourceRank(item.sourceKind) < sourceRank(current.sourceKind)) {
+    if (!current || sourceRank(item) < sourceRank(current)) {
       bestByUrl.set(item.url, item);
     }
   }
 
-  return [...bestByUrl.values()].sort((left, right) => sourceRank(left.sourceKind) - sourceRank(right.sourceKind));
+  return [...bestByUrl.values()].sort((left, right) => sourceRank(left) - sourceRank(right));
 }
 
 export function hasOfficialEvidence(evidence: ResearchEvidence[]) {
-  return evidence.some((item) => item.sourceKind === 'official-docs' || item.sourceKind === 'official-api');
+  return evidence.some((item) => retrievalKind(item) === 'official-docs' || retrievalKind(item) === 'official-api');
 }
 
 export function strongEvidenceCount(evidence: ResearchEvidence[]) {

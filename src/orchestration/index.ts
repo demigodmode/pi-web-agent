@@ -30,9 +30,12 @@ export function createResearchWorkflow({
   fetchPage,
   headlessFetch,
   repoCache,
-  researchRepo
+  researchRepo,
+  allowLocalPdf
 }: {
   backendConfig?: BackendConfig;
+  /** Session grant for local PDF paths the user typed (local-pdf-grant.ts). Default: none allowed. */
+  allowLocalPdf?: (url: string) => boolean;
   search?: (input: SearchInput) => Promise<WebSearchResponse>;
   fetchPage?: (input: ResearchFetchInput) => Promise<WebFetchResponse>;
   headlessFetch?: (input: ResearchFetchInput) => Promise<WebFetchHeadlessResponse>;
@@ -48,15 +51,19 @@ export function createResearchWorkflow({
   const resolvedHeadlessFetch = headlessFetch ?? backends!.headlessFetch;
   const worker = createResearchWorker({ search: resolvedSearch, fetchPage: resolvedFetchPage });
   const orchestrator = createResearchOrchestrator({
+    supportsPageStore: backendConfig?.fetch.provider !== 'firecrawl',
+    checkStoredUrl: backends?.checkStoredUrl,
     worker,
     fetchDirect: resolvedFetchPage,
     headlessFetch: resolvedHeadlessFetch,
-    researchRepo: researchRepo ?? backends?.researchRepo
+    researchRepo: researchRepo ?? backends?.researchRepo,
+    ...(allowLocalPdf ? { allowLocalPdf } : {})
   });
   let closing: Promise<void> | undefined;
   return Object.assign(orchestrator, {
     /** Releases the backend set this workflow created. Injected capabilities and the repo cache are left alone. */
     close: () => (closing ??= (async () => {
+      orchestrator.disposePages();
       await waitWithin(orchestrator.drain(), WORKFLOW_DRAIN_GRACE_MS);
       await waitWithin(Promise.resolve(backends?.close?.()), WORKFLOW_DRAIN_GRACE_MS);
     })())

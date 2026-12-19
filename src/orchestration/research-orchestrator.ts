@@ -1,10 +1,12 @@
+import { PageStore, bindings, type More, type StoredPage } from '../cache/page-store.js';
+import { createNetworkGuard, findGuardError } from '../fetch/network-guard.js';
 import type { Attempt, ResearchFetchInput, SearchFailure, SearchProviderName, SearchUnavailable, WebFetchHeadlessResponse, WebFetchResponse } from '../types.js';
 import { throwIfAborted } from '../abort.js';
 import { failureOf, isTerminalFailure } from '../backends/failure.js';
 import { rankEvidence } from './evidence-ranker.js';
 import { planSearchQueries } from './query-planner.js';
-import { classifySourceProfile } from './source-profile.js';
-import { extractDirectUrls } from './direct-url.js';
+import { evidenceSourceKinds, requestProjectNames, retrievalProfile } from './source-profile.js';
+import { extractDirectUrls, stripDirectUrls } from './direct-url.js';
 import type {
   ResearchEvidence,
   ResearchGap,
@@ -27,14 +29,13 @@ import type { ResearchProgress } from './progress.js';
 import { createPresentationStats, type PresentationStats } from './presentation-stats.js';
 import { buildCallerContext, collectTaskPlanningGaps } from './caller-context.js';
 import { canonicalizeUrl, redactUrlForDisplay } from './url.js';
+import { isLocalPdfLink, stripLocalPdfReferences } from './local-pdf-links.js';
+import { localPdfProblem } from '../readers/local-pdf.js';
+import { readLocalPdf } from '../readers/local-pdf.js';
 
 const DEFAULT_MAX_PASSES = 3;
 const DEFAULT_MAX_FETCHES_PER_PASS = 4;
 const DEFAULT_MAX_HEADLESS_ATTEMPTS = 2;
-
-function classifyEvidenceUrl(url: string): ResearchEvidence['sourceKind'] {
-  return classifySourceProfile(url).sourceKind;
-}
 
 function isReaderMethod(method: string): boolean {
   return method === 'github' || method === 'pdf' || method === 'youtube';
@@ -44,12 +45,12 @@ function isOpinionQuestion(query: string): boolean {
   return /\b(?:what do (?:users|people|developers) (?:think|feel|say)(?: about)?|(?:users?|people|developers?|community)[’']?\s+(?:opinions?|experiences?|reviews?|feedback)(?:\s+(?:with|of|about|using))?)\b/i.test(query);
 }
 
-function evidenceFromFetch(result: WebFetchResponse, query: string, { trustedContent = false, requestedUrl }: { trustedContent?: boolean; requestedUrl?: string } = {}): ResearchEvidence | null {
+function evidenceFromFetch(result: WebFetchResponse, query: string, projectNames: ReadonlySet<string>, { trustedContent = false, requestedUrl }: { trustedContent?: boolean; requestedUrl?: string } = {}): ResearchEvidence | null {
   if (result.status !== 'ok' || !result.content?.text.trim()) return null;
   if (!trustedContent && isBotCheckContent({ title: result.content.title, text: result.content.text, botCheck: result.content.botCheck })) return null;
 
   if (isReaderMethod(result.metadata.method)) {
-    return readerEvidence(result, query, requestedUrl);
+    return readerEvidence(result, query, requestedUrl, projectNames);
   }
 
   const passages = selectEvidencePassages(result.content.text, query);
@@ -57,7 +58,7 @@ function evidenceFromFetch(result: WebFetchResponse, query: string, { trustedCon
     title: result.content.title ?? redactUrlForDisplay(result.url),
     url: result.url,
     ...(requestedUrl ? { requestedUrl } : {}),
-    sourceKind: classifyEvidenceUrl(result.url),
+    ...evidenceSourceKinds(result.url, projectNames),
     method: result.metadata.method,
     summary: summarizeEvidence(result.content.text, query),
     supports: passages.excerpts,
@@ -72,7 +73,7 @@ function evidenceFromFetch(result: WebFetchResponse, query: string, { trustedCon
   };
 }
 
-function evidenceFromHeadless(result: WebFetchHeadlessResponse, query: string, requestedUrl?: string): ResearchEvidence | null {
+function evidenceFromHeadless(result: WebFetchHeadlessResponse, query: string, projectNames: ReadonlySet<string>, requestedUrl?: string): ResearchEvidence | null {
   if (result.status !== 'ok' || !result.content?.text.trim()) return null;
   if (isBotCheckContent({ title: result.content.title, text: result.content.text, botCheck: result.content.botCheck })) return null;
 
@@ -81,7 +82,7 @@ function evidenceFromHeadless(result: WebFetchHeadlessResponse, query: string, r
     title: result.content.title ?? redactUrlForDisplay(result.url),
     url: result.url,
     ...(requestedUrl ? { requestedUrl } : {}),
-    sourceKind: classifyEvidenceUrl(result.url),
+    ...evidenceSourceKinds(result.url, projectNames),
     method: 'headless',
     summary: summarizeEvidence(result.content.text, query),
     supports: passages.excerpts,
@@ -119,7 +120,7 @@ function combinedWorkerPass({
 }
 
 function directUnreadableMessage(url: string) {
-  return classifySourceProfile(url).kind === 'forum-thread'
+  return retrievalProfile(url).kind === 'forum-thread'
     ? `Thread source could not be read reliably: ${url}`
     : `Direct URL could not be read reliably: ${url}`;
 }
@@ -173,7 +174,7 @@ function directHeadlessFailure(
 function shouldRetryDirectWithHeadless(result: WebFetchResponse, evidence: ResearchEvidence | null) {
   if (result.status === 'needs_headless') return true;
   if (result.status !== 'ok' || evidence) return false;
-  return classifySourceProfile(result.url).shouldPreferHeadlessWhenWeak;
+  return retrievalProfile(result.url).shouldPreferHeadlessWhenWeak;
 }
 
 function buildMetadata({
@@ -212,7 +213,7 @@ function buildMetadata({
   const siteBlockedReads = allGaps.filter((gap) => gap.failure?.kind === 'site_blocks_automation').length;
   return {
     searchPasses: executedQueries.length,
-    fetchedPages: allEvidence.length + allGaps.length + allLowValueOutcomes.length,
+    fetchedPages: allEvidence.filter(item => !item.reused).length + allGaps.length + allLowValueOutcomes.length,
     ...(siteBlockedReads ? { siteBlockedReads } : {}),
     headlessAttempts: budget?.headless ?? headlessAttempts,
     exhaustedBudget,
@@ -232,6 +233,7 @@ function buildMetadata({
 }
 
 type ResearchOrchestratorResult = {
+  continuation?: { page?: StoredPage; store?: PageStore };
   decision: ResearchOrchestratorDecision;
   evidence: ResearchEvidence[];
   workerPass: ResearchWorkerResult;
@@ -272,13 +274,20 @@ function decisionForAnswer({
 }
 
 export function createResearchOrchestrator({
+  supportsPageStore = true,
+  checkStoredUrl = createNetworkGuard().assertUrlAllowed,
   worker,
   fetchDirect,
+  fetchLocalPdf = (input: ResearchFetchInput) => readLocalPdf(input.url),
+  allowLocalPdf = () => false,
   headlessFetch,
   researchRepo
 }: {
+  supportsPageStore?: boolean;
+  checkStoredUrl?: (url: string) => Promise<void>;
   worker: {
     run: (input: {
+      projectNames?: ReadonlySet<string>;
       query: string;
       maxSearchRounds: number;
       maxFetches: number;
@@ -291,10 +300,16 @@ export function createResearchOrchestrator({
     }) => Promise<ResearchWorkerResult>;
   };
   fetchDirect?: (input: ResearchFetchInput) => Promise<WebFetchResponse>;
+  /** Local PDFs the user pasted (file:// links from the question). Never used for page or search links. */
+  fetchLocalPdf?: (input: ResearchFetchInput) => Promise<WebFetchResponse>;
+  /** True only for local PDF paths the user typed in their own messages (see local-pdf-grant.ts). */
+  allowLocalPdf?: (url: string) => boolean;
   headlessFetch: (input: ResearchFetchInput) => Promise<WebFetchHeadlessResponse>;
   /** Typed GitHub repo URLs (#72). Without it, they go through fetchDirect like any page. */
   researchRepo?: (input: RepoResearchInput) => Promise<RepoResearchResult>;
 }) {
+  let activeStore: PageStore | undefined;
+  let retired = false;
   const pending = new Set<Promise<unknown>>();
   // Whatever is tracked settles into a promise that never rejects, so a throwing or non-promise
   // value (a mocked headless fetch returning nothing) can't keep the drain loop spinning (#149).
@@ -305,10 +320,28 @@ export function createResearchOrchestrator({
   };
 
   return {
-    async run({ query, signal, onProgress }: { query: string; signal?: AbortSignal; onProgress?: (event: ResearchProgress) => void }): Promise<ResearchOrchestratorResult> {
+    disposePages() { retired = true; activeStore?.dispose(); activeStore = undefined; },
+    async run({ query, more, pageStore, signal, onProgress }: { query: string; more?: More; pageStore?: boolean; signal?: AbortSignal; onProgress?: (event: ResearchProgress) => void }): Promise<ResearchOrchestratorResult> {
       // Direct links are contractual inputs. Reserve their bounded work before
       // discretionary search gets a chance to spend the run budget.
+      if (pageStore === false) { activeStore?.dispose(); activeStore = undefined; }
+      const store = !supportsPageStore || retired || pageStore === false ? undefined : activeStore ??= new PageStore(checkStoredUrl);
+      if (more) {
+        const key = canonicalizeUrl(more.url, { canonicalizeHost: false });
+        const page = key ? await store?.lookup(key) : undefined;
+        throwIfAborted(signal);
+        return {
+          continuation: { store, page },
+          decision: decisionForAnswer({ action: 'answer', query, ranked: [], exhaustedBudget: false }),
+          evidence: [], requiredSourceEvidence: [], requiredSourceFailures: [],
+          workerPass: combinedWorkerPass({ previousQueries: [], allGaps: [], allLowValueOutcomes: [], exhaustedBudget: false }),
+          metadata: buildMetadata({ executedQueries: [], allEvidence: [], allGaps: [], allLowValueOutcomes: [], headlessAttempts: 0, exhaustedBudget: false })
+        };
+      }
+      const projectNames = requestProjectNames(query);
       const typedUrls = extractDirectUrls(query);
+      const refreshRequested = /\b(?:refresh the page|re-read|reread|read it again|check again|anything new(?:er)?|has it changed|changed since)\b/i
+        .test(query.replace(/https?:\/\/\S+/gi, ' '));
       const budget = createResearchRunBudget({
         signal,
         track,
@@ -323,7 +356,7 @@ export function createResearchOrchestrator({
         try { onProgress({ phase, ...(state ? { state } : {}), ...(target ? { target } : {}), ...(position ? { position } : {}), searches, fetches, headless, pagesRead: stats.pagesRead, failedReads: stats.failedReads }); } catch { /* Progress is observational. */ }
       };
       const intent = classifyResearchIntent(query);
-      const opinionQuestion = isOpinionQuestion(query);
+      const opinionQuestion = isOpinionQuestion(stripDirectUrls(query));
       const allEvidence: ResearchEvidence[] = [];
       const allGaps: ResearchGap[] = [];
       const allLowValueOutcomes: ResearchLowValueOutcome[] = [];
@@ -517,9 +550,48 @@ export function createResearchOrchestrator({
           }
           throwIfAborted(signal);
           if (!researched.ok) { requiredFailure(url, 'read-failed', researched.error.code, researched.error.message, researched.error.failure); continue; }
-          const repoEvidence = evidenceFromFetch(researched.response, query, { trustedContent: true, requestedUrl: url });
+          const repoEvidence = evidenceFromFetch(researched.response, query, projectNames, { trustedContent: true, requestedUrl: url });
           if (repoEvidence) { allEvidence.push(repoEvidence); requiredSourceEvidence.push(repoEvidence); }
           else requiredFailure(url, 'read-failed', 'DIRECT_SOURCE_READ_FAILED', `Direct URL could not be read reliably: ${url}`);
+          continue;
+        }
+        if (isLocalPdfLink(url)) {
+          const problem = localPdfProblem(url);
+          if (problem) {
+            requiredFailure(url, 'read-failed', 'LOCAL_PDF_REFUSED', problem);
+            continue;
+          }
+          // The model writes the query, so a path it copied from a page is refused unless the user typed it.
+          if (!allowLocalPdf(url)) {
+            requiredFailure(url, 'read-failed', 'LOCAL_PDF_NOT_TYPED', 'Local files are only read when you type the path in your own message.');
+            continue;
+          }
+          throwIfAborted(signal);
+          if (!budget.claimFetch(url)) {
+            requiredFailure(url, budget.deadlineReached() ? 'deadline-unvisited' : 'limit', budget.deadlineReached() ? 'DIRECT_SOURCE_DEADLINE' : 'DIRECT_SOURCE_LIMIT', budget.deadlineReached() ? 'Source deadline reached before this file could be read.' : 'Source limit reached; use a follow-up call for this file.');
+            continue;
+          }
+          emit('fetch', 'started', url, linkPosition);
+          let localResult: WebFetchResponse;
+          try {
+            localResult = await budget.wait(fetchLocalPdf({ url, query, signal: budget.signal }));
+            presentationStats.recordRead(localResult, undefined, url);
+          } catch (error) {
+            if (signal?.aborted) throw error;
+            presentationStats.recordFailure(url);
+            requiredFailure(url, budget.deadlineReached() ? 'deadline-in-flight' : 'read-failed', 'DIRECT_SOURCE_READ_FAILED', `Local PDF could not be read: ${redactUrlForDisplay(url)}`);
+            continue;
+          } finally {
+            emit('fetch', 'settled', url);
+          }
+          throwIfAborted(signal);
+          const localEvidence = evidenceFromFetch(localResult, query, projectNames, { requestedUrl: url });
+          if (localEvidence) {
+            allEvidence.push(localEvidence);
+            requiredSourceEvidence.push(localEvidence);
+          } else {
+            requiredFailure(url, 'read-failed', localResult.error?.code ?? 'DIRECT_SOURCE_READ_FAILED', localResult.error?.message ?? `Local PDF could not be read: ${redactUrlForDisplay(url)}`, localResult.error?.failure);
+          }
           continue;
         }
         if (!fetchDirect) {
@@ -527,6 +599,46 @@ export function createResearchOrchestrator({
           continue;
         }
         throwIfAborted(signal);
+        const oldVersion = refreshRequested ? store?.storedVersion(url) : undefined;
+        const publishEvidence = async (content: object, evidence: ResearchEvidence) => {
+          if (!store) return;
+          const published = await store.publish(url, content, evidence);
+          if (!published && oldVersion !== undefined && store.storedVersion(url) === oldVersion) store.remove(url);
+        };
+        if (store && !refreshRequested && !budget.deadlineReached()) {
+          let refusal: unknown;
+          let page: StoredPage | undefined;
+          try {
+            page = await budget.wait(store.lookup(url, error => { refusal = error; }));
+          } catch (error) {
+            if (signal?.aborted || !budget.deadlineReached()) throw error;
+            requiredFailure(url, 'deadline-in-flight', 'DIRECT_SOURCE_DEADLINE', 'Source deadline reached while checking the stored page.');
+            continue;
+          }
+          if (refusal) {
+            const blocked = findGuardError(refusal);
+            requiredFailure(url, 'read-failed', blocked?.code ?? 'DESTINATION_REFUSED',
+              blocked?.message ?? 'The destination is no longer allowed.', { kind: 'guard_refused' });
+            presentationStats.recordFailure(url);
+            continue;
+          }
+          throwIfAborted(signal);
+          if (page) {
+            const text = page.passages.map(p => p.text).join('\n\n');
+            const cached = { status: 'ok' as const, url: page.url, metadata: { method: page.method, cacheHit: true, retrievalCut: page.retrievalCut },
+              content: { title: page.title, text, sourceSafety: {
+                flaggedParagraphs: page.passages.flatMap(p => p.safety.flaggedParagraphs), agentNotes: page.passages[0].safety.agentNotes
+              } } };
+            const evidence = evidenceFromFetch(cached, query, projectNames, { requestedUrl: url, trustedContent: true })!;
+            evidence.reused = true;
+            evidence.retrievedAt = page.retrievedAt;
+            bindings.set(evidence, { store, page });
+            presentationStats.recordRead(cached, page.method, url);
+            allEvidence.push(evidence);
+            requiredSourceEvidence.push(evidence);
+            continue;
+          }
+        }
         if (!budget.claimFetch(url)) {
           requiredFailure(url, budget.deadlineReached() ? 'deadline-unvisited' : 'limit', budget.deadlineReached() ? 'DIRECT_SOURCE_DEADLINE' : 'DIRECT_SOURCE_LIMIT', budget.deadlineReached() ? 'Source deadline reached before this URL could be read.' : 'Source limit reached; use a follow-up call for this URL.');
           continue;
@@ -547,8 +659,9 @@ export function createResearchOrchestrator({
         }
         throwIfAborted(signal);
         if (directResult.metadata.attempts) runAttempts.push(...directResult.metadata.attempts);
-        const directEvidence = evidenceFromFetch(directResult, query, { requestedUrl: url });
+        const directEvidence = evidenceFromFetch(directResult, query, projectNames, { requestedUrl: url });
           if (directEvidence) {
+            await publishEvidence(directResult.content!, directEvidence);
             allEvidence.push(directEvidence);
             requiredSourceEvidence.push(directEvidence);
             continue;
@@ -583,8 +696,9 @@ export function createResearchOrchestrator({
                 emit('headless', 'settled', directResult.url);
               }
               throwIfAborted(signal);
-              const headlessEvidence = evidenceFromHeadless(headlessResult, query, url);
+              const headlessEvidence = evidenceFromHeadless(headlessResult, query, projectNames, url);
               if (headlessEvidence) {
+                await publishEvidence(headlessResult.content!, headlessEvidence);
                 allEvidence.push(headlessEvidence);
                 requiredSourceEvidence.push(headlessEvidence);
               } else if (headlessResult.error) {
@@ -643,7 +757,7 @@ export function createResearchOrchestrator({
             allLowValueOutcomes,
             headlessAttempts,
             exhaustedBudget,
-            caveatReasons: [...quality.caveatReasons.filter((reason) => reason !== 'unknown-authority'), ...requiredSourceCaveats(requiredSourceFailures), ...(exhaustedBudget ? ['budget-exhausted' as EvidenceCaveatReason] : [])],
+            caveatReasons: [...quality.caveatReasons, ...requiredSourceCaveats(requiredSourceFailures), ...(exhaustedBudget ? ['budget-exhausted' as EvidenceCaveatReason] : [])],
             budgetReason: snapshot.limitReason,
             ...fanoutSnapshot(), requiredSourceFailures
           })
@@ -685,13 +799,16 @@ export function createResearchOrchestrator({
           gaps: planningGaps
         });
 
-        for (const plannedQuery of queries) {
+        for (const plannedDraft of queries) {
+          // The query actually sent, with any local path removed. This is what gets recorded.
+          const plannedQuery = stripLocalPdfReferences(plannedDraft);
           previousQueries.push(plannedQuery);
           throwIfAborted(signal);
           partialWorkerPass = undefined;
           const searchesBefore = budget.snapshot().searches;
           const workerWork = worker.run({
             query: plannedQuery,
+            projectNames,
             maxSearchRounds: 1,
             maxFetches: DEFAULT_MAX_FETCHES_PER_PASS,
             signal,
@@ -789,7 +906,7 @@ export function createResearchOrchestrator({
               emit('headless', 'settled', decision.url);
             }
             throwIfAborted(signal);
-            const headlessEvidence = evidenceFromHeadless(headlessResult, query);
+            const headlessEvidence = evidenceFromHeadless(headlessResult, query, projectNames);
             // A missing configured browser is the one headless error the user can fix, so it goes in as a gap instead of vanishing.
             if (!headlessEvidence && headlessResult.error?.code === 'CONFIGURED_BROWSER_NOT_FOUND') {
               allGaps.push({ kind: 'fetch-failed', message: headlessResult.error.message });
@@ -819,7 +936,7 @@ export function createResearchOrchestrator({
               });
 
               const needsMoreResearch = updatedDecision.action === 'search-again' || updatedMissingTargets.length > 0;
-              if (needsMoreResearch && (passIndex + 1 < DEFAULT_MAX_PASSES || plannedQuery !== queries.at(-1))) {
+              if (needsMoreResearch && (passIndex + 1 < DEFAULT_MAX_PASSES || plannedDraft !== queries.at(-1))) {
                 continue;
               }
               const exhaustedBudget = needsMoreResearch && passIndex + 1 >= DEFAULT_MAX_PASSES;
@@ -882,7 +999,7 @@ export function createResearchOrchestrator({
           }
 
           if (decision.action === 'answer' || decision.action === 'answer-with-caveat') {
-            if (missingTargets.length > 0 && (passIndex + 1 < DEFAULT_MAX_PASSES || plannedQuery !== queries.at(-1))) {
+            if (missingTargets.length > 0 && (passIndex + 1 < DEFAULT_MAX_PASSES || plannedDraft !== queries.at(-1))) {
               continue;
             }
             const exhaustedBudget = decision.action === 'answer-with-caveat' && passIndex + 1 >= DEFAULT_MAX_PASSES;

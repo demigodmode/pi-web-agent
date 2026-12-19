@@ -4,6 +4,7 @@ import {
   DEFAULT_BACKEND_CONFIG,
   DUCKDUCKGO_FALLBACK_PROVIDERS,
   endpointProviderForClearPath,
+  fanoutPickerProviders,
   isValidProxyUrl,
   mergeBackendConfigLayers,
   resolveSearchBaseUrl,
@@ -99,7 +100,7 @@ const ACTION_MENU_ITEMS: SelectItem[] = [
 
 const SETTINGS_SECTION_ITEMS: SelectItem[] = [
   { value: 'presentation', label: 'Presentation', description: 'Compact, preview, and verbose output modes' },
-  { value: 'results', label: 'Results', description: 'Model result length limits' },
+  { value: 'results', label: 'Results', description: 'Result length and stored pages' },
   { value: 'backends', label: 'Backends', description: 'Search/fetch providers, URLs, and fallbacks' }
 ];
 
@@ -369,7 +370,9 @@ export function buildBackendSettingsItems(
   onUrlEditorOpenChange?: (open: boolean) => void
 ): SettingItem[] {
   const usable = usableSearchProviders(backends.search);
+  const pickerProviders = fanoutPickerProviders(backends.search);
   const fanoutMode = backends.search.fanout?.mode ?? 'off';
+  // Without an explicit list the implicit set (usable) is what runs, so that is what shows as included.
   const fanoutProviders = backends.search.fanout?.providers ?? usable;
 
   return [
@@ -383,7 +386,7 @@ export function buildBackendSettingsItems(
       id: 'backend:search:provider',
       label: 'Search backend',
       currentValue: backends.search.provider,
-      values: ['duckduckgo', 'searxng', 'brave', 'youcom', 'exa', 'tavily', 'parallel', 'google-serp', 'degoog', 'keenable']
+      values: ['duckduckgo', 'searxng', 'brave', 'youcom', 'exa', 'context', 'tavily', 'parallel', 'google-serp', 'degoog', 'keenable', 'firecrawl']
     },
     {
       id: 'backend:search:baseUrl',
@@ -404,7 +407,7 @@ export function buildBackendSettingsItems(
       currentValue: fanoutMode,
       values: ['off', 'on', 'auto']
     },
-    ...(fanoutMode !== 'off' ? usable.map((provider) => ({
+    ...(fanoutMode !== 'off' ? pickerProviders.map((provider) => ({
       id: `backend:search:fanout:provider:${provider}`,
       label: `  ${provider}`,
       currentValue: fanoutProviders.includes(provider) ? 'included' : 'excluded',
@@ -425,6 +428,12 @@ export function buildBackendSettingsItems(
     {
       id: 'backend:secret:exa',
       label: 'Exa API key',
+      currentValue: 'env var',
+      values: ['env var']
+    },
+    {
+      id: 'backend:secret:context',
+      label: 'Context API key',
       currentValue: 'env var',
       values: ['env var']
     },
@@ -661,7 +670,7 @@ export function applySettingsValue(
     }
   }
 
-  if (id === 'backend:search:provider' && (newValue === 'duckduckgo' || newValue === 'searxng' || newValue === 'brave' || newValue === 'youcom' || newValue === 'exa' || newValue === 'tavily' || newValue === 'parallel' || newValue === 'google-serp' || newValue === 'degoog' || newValue === 'keenable')) {
+  if (id === 'backend:search:provider' && (newValue === 'duckduckgo' || newValue === 'searxng' || newValue === 'brave' || newValue === 'youcom' || newValue === 'exa' || newValue === 'context' || newValue === 'tavily' || newValue === 'parallel' || newValue === 'google-serp' || newValue === 'degoog' || newValue === 'keenable' || newValue === 'firecrawl')) {
     const oldProvider = currentBackends.search.provider as SearchProviderName;
     currentBackends.search.provider = newValue as SearchProviderName;
 
@@ -704,6 +713,7 @@ export function applySettingsValue(
   if (id.startsWith('backend:search:fanout:provider:')) {
     const providerName = id.slice('backend:search:fanout:provider:'.length) as SearchProviderName;
     const usableProviders = usableSearchProviders(currentBackends.search);
+    const pickerProviders = fanoutPickerProviders(currentBackends.search);
 
     // Ensure fanout exists
     if (!currentBackends.search.fanout) {
@@ -722,7 +732,10 @@ export function applySettingsValue(
       }
     } else if (newValue === 'included') {
       // Add the provider back, maintaining canonical order using usable providers
-      const result: SearchProviderName[] = usableProviders.filter((p) => currentProviders.includes(p) || p === providerName);
+      // Order follows the picker. Members the picker no longer offers (a key was removed) are kept, so
+      // including one provider never drops another from the saved list.
+      const ordered = [...pickerProviders, ...currentProviders.filter((p) => !pickerProviders.includes(p))];
+      const result: SearchProviderName[] = ordered.filter((p) => currentProviders.includes(p) || p === providerName);
       currentBackends.search.fanout.providers = result;
     }
   }
@@ -1428,7 +1441,7 @@ export function registerWebAgentConfigCommands(pi: ExtensionAPI, deps: CommandDe
 
         if (result.action === 'reset-results') {
           await resetResults(result.scope);
-          ctx.ui.notify(`Reset ${result.scope} result-length config`, 'info');
+          ctx.ui.notify(`Reset ${result.scope} Results settings`, 'info');
           return;
         }
 
@@ -1454,7 +1467,7 @@ export function registerWebAgentConfigCommands(pi: ExtensionAPI, deps: CommandDe
 
         if (section === 'results' && result.action === 'save-results') {
           await saveResults(result.scope, result.override);
-          ctx.ui.notify(`Saved ${result.scope} result-length config`, 'info');
+          ctx.ui.notify(`Saved ${result.scope} Results settings`, 'info');
           return;
         }
 

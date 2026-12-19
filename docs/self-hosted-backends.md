@@ -13,6 +13,7 @@ Hosted options:
 - Brave Search for API-backed source discovery
 - You.com Search for API-backed source discovery
 - Exa for API-backed source discovery
+- Context for opt-in API-backed discovery with query-relevant Highlights
 - Tavily for API-backed source discovery
 - Google SERP for any hosted vendor that returns Google results (Serper, SerpBase, and similar)
 
@@ -67,7 +68,7 @@ Open:
 
 Choose **Backends**. From there you can:
 
-- switch search between DuckDuckGo, SearXNG, degoog, Brave, You.com, Exa, Tavily, Parallel, Keenable, and Google SERP
+- switch search between DuckDuckGo, SearXNG, degoog, Brave, You.com, Exa, Context (opt-in), Tavily, Parallel, Keenable, Firecrawl, and Google SERP
 - edit the search endpoint URL (SearXNG, degoog, or Google SERP)
 - enable a hosted/SearXNG → DuckDuckGo fallback
 - switch fetch between plain HTTP and Firecrawl
@@ -75,7 +76,7 @@ Choose **Backends**. From there you can:
 - enable Firecrawl → HTTP fallback
 - set the outbound proxy URL
 
-Hosted search and Firecrawl API keys are intentionally not edited in the settings UI. Prefer environment variables for secrets: `PI_WEB_AGENT_BRAVE_API_KEY`, `YDC_API_KEY`, `EXA_API_KEY`, `TAVILY_API_KEY`, `KEENABLE_API_KEY`, `PI_WEB_AGENT_GOOGLE_SERP_API_KEY`, and `PI_WEB_AGENT_FIRECRAWL_API_KEY`.
+Hosted search and Firecrawl API keys are intentionally not edited in the settings UI. Prefer environment variables for secrets: `PI_WEB_AGENT_BRAVE_API_KEY`, `YDC_API_KEY`, `EXA_API_KEY`, `CONTEXT_DEV_API_KEY`, `TAVILY_API_KEY`, `KEENABLE_API_KEY`, `PI_WEB_AGENT_GOOGLE_SERP_API_KEY`, and `PI_WEB_AGENT_FIRECRAWL_API_KEY`.
 
 ## Config file locations
 
@@ -308,6 +309,14 @@ Equivalent config:
 
 Exa only improves source discovery. `web_explore` still fetches pages, ranks evidence, handles headless fallback, and writes caveats itself.
 
+## Context
+
+Set `CONTEXT_DEV_API_KEY`, then choose **Settings → Backends → Search backend → context**.
+
+Context uses query-relevant Highlights for discovery snippets. Failed, empty, or unavailable Highlights use the search description instead; these are not verified page reads. `web_explore` still fetches and evaluates the selected sources itself.
+
+The key alone does not enable Context. Select it explicitly or list it in search fanout; it is not part of the DuckDuckGo fallback list. Search and Highlights consume Context account credits. API options other than enabled Highlights keep their defaults. Vendor-partial responses are reported as an error because this extension cannot represent that partial coverage.
+
 ## Tavily
 
 To use Tavily, set:
@@ -354,6 +363,28 @@ Then choose **Settings → Backends → Search backend → keenable**.
 ```
 
 The key alone never turns Keenable on: it is used only when you select `keenable` or list it in fanout. Keenable is not in the DuckDuckGo fallback list, so with Keenable selected the **Search fallback** row in settings shows `off` and a Keenable failure stays visible instead of switching to another backend. Like the other hosted backends, Keenable only improves source discovery.
+
+## Firecrawl search
+
+To use [Firecrawl](https://www.firecrawl.dev/?utm_source=pi-web-agent&utm_medium=integration) for search, set the same key the Firecrawl fetch backend reads:
+
+```bash
+PI_WEB_AGENT_FIRECRAWL_API_KEY=...
+```
+
+Then choose **Settings → Backends → Search backend → firecrawl**.
+
+```json
+{
+  "backends": {
+    "search": {
+      "provider": "firecrawl"
+    }
+  }
+}
+```
+
+pi-web-agent calls the hosted search endpoint, `https://api.firecrawl.dev/v2/search`, and reads each result's title, URL, and description (capped at 500 characters). Search always uses the hosted API and ignores the Firecrawl fetch `baseUrl`, so with a self-hosted fetch backend the key you set here is a hosted Firecrawl key. Each search uses credits from your Firecrawl plan. The key alone never turns Firecrawl search on: it is used only when you select `firecrawl` or list it in fanout, so a key set for Firecrawl fetch does not change your search backend. Firecrawl search is not in the DuckDuckGo fallback list, so with it selected the **Search fallback** row in settings shows `off` and a failure stays visible. Search and fetch keep separate provider health, so a failed search does not cool down Firecrawl page reads. Like the other hosted backends, it only improves source discovery.
 
 ## Parallel Search MCP
 
@@ -459,7 +490,7 @@ Fanout has three modes:
 
 When fanout runs, the provider set defaults to the providers you have actually configured: DuckDuckGo (always, keyless), SearXNG or degoog if you gave it a baseUrl, and each hosted provider only when its API key is set. Providers you have not set up are not offered or queried.
 
-To select which providers fan out, set the fanout mode from **Settings → Backends**, then toggle individual providers on or off. Only usable providers appear in that list. You can also edit `backends.search.fanout.providers` directly in the config file.
+To select which providers fan out, set the fanout mode from **Settings → Backends**, then toggle individual providers on or off. The list shows the providers you have set up: the usable ones, plus opt-in providers you have not selected yet: Context, Firecrawl and Keenable once their key is set, and Parallel, which needs no key. Turning one of those on adds it to the list. Until you touch the list, fanout still uses only the usable providers. You can also edit `backends.search.fanout.providers` directly in the config file.
 
 The selected primary provider always participates, even if its toggle says `excluded` or you omit it from `fanout.providers`. A configured DuckDuckGo fallback is also included under fanout, even when it is absent from that list. Disabling fallback stops this automatic DuckDuckGo addition; excluding the primary requires selecting a different primary. An omitted or empty provider list uses all usable providers.
 
@@ -520,7 +551,7 @@ Fallback is opt-in. `pi-web-agent` does not silently leave a self-hosted backend
 }
 ```
 
-When fallback happens, output indicates which backend failed and which fallback was used. This keeps self-hosted privacy expectations explicit: if you do not configure fallback, SearXNG, degoog, Brave, You.com, Exa, Tavily, Google SERP, and Firecrawl failures stay visible instead of silently switching to external/default backends.
+When fallback happens, output indicates which backend failed and which fallback was used. This keeps self-hosted privacy expectations explicit: if you do not configure fallback, SearXNG, degoog, Brave, You.com, Exa, Context (opt-in), Tavily, Google SERP, and Firecrawl failures stay visible instead of silently switching to external/default backends.
 
 Fallback also looks at why a backend failed before moving on:
 
@@ -674,7 +705,7 @@ Then try a normal research prompt:
 Find current docs for configuring Vitest coverage with the v8 provider.
 ```
 
-The model should still use `web_explore`; it should not need separate SearXNG, Brave, You.com, Exa, Tavily, Parallel, Google SERP, or Firecrawl tool calls. If your prompt includes an HTTP/HTTPS URL, `web_explore` reads that URL before spending search passes.
+The model should still use `web_explore`; it should not need separate SearXNG, Brave, You.com, Exa, Context (opt-in), Tavily, Parallel, Google SERP, or Firecrawl tool calls. If your prompt includes an HTTP/HTTPS URL, `web_explore` reads that URL before spending search passes.
 
 ## Troubleshooting
 
@@ -705,7 +736,7 @@ Check that:
 
 ### Self-hosted privacy expectations
 
-`pi-web-agent` does not silently fall back from SearXNG, degoog, Brave, You.com, Exa, Tavily, Parallel, or Google SERP to DuckDuckGo, or from Firecrawl to plain HTTP, when you choose those providers. Fallback only happens when `fallback` is configured because some users choose specific backends to control where requests go.
+`pi-web-agent` does not silently fall back from SearXNG, degoog, Brave, You.com, Exa, Context (opt-in), Tavily, Parallel, or Google SERP to DuckDuckGo, or from Firecrawl to plain HTTP, when you choose those providers. Fallback only happens when `fallback` is configured because some users choose specific backends to control where requests go.
 
 
 ## Clear inherited backend settings

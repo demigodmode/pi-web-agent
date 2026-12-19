@@ -20,7 +20,7 @@ export type SearchResult = {
   snippet: string;
 };
 
-export type SearchProviderName = 'duckduckgo' | 'searxng' | 'brave' | 'youcom' | 'exa' | 'tavily' | 'parallel' | 'google-serp' | 'degoog' | 'keenable';
+export type SearchProviderName = 'duckduckgo' | 'searxng' | 'brave' | 'youcom' | 'exa' | 'context' | 'tavily' | 'parallel' | 'google-serp' | 'degoog' | 'keenable' | 'firecrawl';
 
 export type FanoutMode = 'off' | 'on' | 'auto';
 
@@ -87,9 +87,9 @@ export type ToolError = {
 };
 
 export type SearchMetadata = {
-  backend: 'duckduckgo' | 'searxng' | 'brave' | 'youcom' | 'exa' | 'tavily' | 'parallel' | 'google-serp' | 'degoog' | 'keenable';
+  backend: 'duckduckgo' | 'searxng' | 'brave' | 'youcom' | 'exa' | 'context' | 'tavily' | 'parallel' | 'google-serp' | 'degoog' | 'keenable' | 'firecrawl';
   cacheHit: boolean;
-  fallbackFrom?: 'searxng' | 'brave' | 'youcom' | 'exa' | 'tavily' | 'parallel' | 'google-serp' | 'degoog' | 'keenable' | 'duckduckgo';
+  fallbackFrom?: 'searxng' | 'brave' | 'youcom' | 'exa' | 'context' | 'tavily' | 'parallel' | 'google-serp' | 'degoog' | 'keenable' | 'firecrawl' | 'duckduckgo';
   fallbackReason?: string;
   fanout?: FanoutMetadata;
   attempts?: Attempt[];
@@ -184,6 +184,7 @@ export type SearchFailure = {
 };
 
 export type WebExploreResponse = {
+  continuationNotice?: string;
   status: 'ok' | 'error';
   /** Monotonic wall time for this individual exploration invocation. */
   durationMs?: number;
@@ -199,6 +200,9 @@ export type WebExploreResponse = {
     method?: FetchMethod;
     excerpts: Array<{ text: string; anchor?: string }>;
     retrievedAt?: string;
+    reused?: boolean;
+    moreUrl?: string;
+    alreadyShown?: boolean;
     /** @deprecated Old persisted records can retain this ambiguous marker. */
     truncated?: boolean;
     retrievalCut?: boolean;

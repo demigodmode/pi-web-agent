@@ -1,4 +1,5 @@
-import { classifyHttpFailure, readResponseParts, type EnvelopeFailure } from '../backends/provider-failure.js';
+import { describeTransportError, redactSecrets } from '../backends/transport-error.js';
+import { classifyHttpFailure, readResponseParts, type ClassifiedProvider, type EnvelopeFailure } from '../backends/provider-failure.js';
 import { buildSearchPresentation } from '../presentation/search-presentation.js';
 import type { FailureInfo, SearchInput, SearchProviderName, SearchResult, WebSearchResponse } from '../types.js';
 
@@ -7,10 +8,14 @@ export type Normalized = { rawCount: number; results: SearchResult[] };
 export type JsonSearchProviderOptions = {
   name: Exclude<SearchProviderName, 'duckduckgo'>;
   label: string;
+  /** Which classifyHttpFailure rules apply to a non-2xx status; defaults to name. */
+  failureProvider?: ClassifiedProvider;
   /** Omit for providers that need no key (SearXNG, keyless Tavily). */
   apiKey?: string;
   requiresKey?: boolean;
   missingKeyMessage?: string;
+  /** Provider query limit, measured in Unicode code points. */
+  maxQueryCharacters?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
   request: (query: string) => { url: string; init?: RequestInit };
@@ -26,6 +31,8 @@ export type JsonSearchProviderOptions = {
   httpFailureMessage?: (status: number) => string | undefined;
   /** Replaces the generic "did not match the expected format" wording. */
   badResponseMessage?: string;
+  /** Fixed wording for transports that may include credentials in thrown errors. */
+  transportFailureMessage?: string;
   /** Providers that report the failure inside a 2xx body instead of a 4xx (see classifyEnvelopeFailure). */
   bodyFailure?: (json: unknown) => EnvelopeFailure | undefined;
 };
@@ -50,6 +57,9 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     if (!normalizedQuery) {
       return error('INVALID_QUERY', 'Query must not be empty.', { kind: 'bad_request' });
     }
+    if (options.maxQueryCharacters !== undefined && Array.from(normalizedQuery).length > options.maxQueryCharacters) {
+      return error('INVALID_QUERY', `${label} query must not exceed ${options.maxQueryCharacters} characters.`, { kind: 'bad_request' });
+    }
     if (requiresKey && !options.apiKey?.trim()) {
       return error('BACKEND_CONFIG_INVALID', options.missingKeyMessage ?? `${label} search is not configured.`, {
         kind: 'not_configured'
@@ -63,7 +73,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
       // No init for plain GETs, so callers and tests see fetch(url) exactly.
       response = await (requestInit ? fetchImpl(url, requestInit) : fetchImpl(url));
     } catch (thrown) {
-      const message = thrown instanceof Error ? thrown.message : String(thrown);
+      const message = describeTransportError(thrown, [options.apiKey], options.transportFailureMessage);
       return error('FETCH_FAILED', `${label} search request failed: ${message}`, { kind: 'transient' });
     }
 
@@ -71,12 +81,12 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     try {
       parts = await readResponseParts(response);
     } catch (thrown) {
-      const message = thrown instanceof Error ? thrown.message : String(thrown);
+      const message = describeTransportError(thrown, [options.apiKey], options.transportFailureMessage);
       return error('FETCH_FAILED', `${label} search response could not be read: ${message}`, { kind: 'transient' });
     }
     if (!response.ok) {
       const message = options.httpFailureMessage?.(response.status) ?? `${label} search request failed: HTTP ${response.status}`;
-      return error('FETCH_FAILED', message, classifyHttpFailure(name, parts, now()));
+      return error('FETCH_FAILED', message, classifyHttpFailure(options.failureProvider ?? name, parts, now()));
     }
 
     const badResponse = () =>
@@ -94,14 +104,17 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     // `organic` array would otherwise be reported as a successful, empty search.
     const envelope = body === undefined ? undefined : options.bodyFailure?.(body);
     if (envelope) {
-      return error('FETCH_FAILED', `${label} search request failed: ${envelope.message}.`, envelope.failure);
+      return error('FETCH_FAILED', `${label} search request failed: ${redactSecrets(envelope.message, [options.apiKey])}.`, envelope.failure);
     }
 
     const normalized = body === undefined ? undefined : options.normalize(body);
     if (!normalized) return badResponse();
     if (normalized.rawCount > 0 && normalized.results.length === 0) return badResponse();
     if (normalized.results.length === 0 && options.isDegradedEmpty?.(body)) {
-      const message = options.degradedMessage?.(body) ?? `${label} returned no results because some of its sources were unavailable.`;
+      const message = redactSecrets(
+        options.degradedMessage?.(body) ?? `${label} returned no results because some of its sources were unavailable.`,
+        [options.apiKey]
+      );
       return error('BAD_RESPONSE', message, { kind: 'bad_response', httpStatus: response.status });
     }
 

@@ -10,7 +10,8 @@ import {
   resolveSearchBaseUrl,
   stripProxyCredentials,
   validateBackendConfig,
-  usableSearchProviders
+  usableSearchProviders,
+  fanoutPickerProviders
 } from '../../src/backends/config.js';
 
 describe('backend config', () => {
@@ -829,5 +830,35 @@ describe('degoog provider config', () => {
     expect(CLEARABLE_BACKEND_PATHS).toContain('search.endpoints.degoog');
     expect(CLEARABLE_BACKEND_PATHS).toContain('search.baseUrls.degoog');
     expect(endpointProviderForClearPath('search.endpoints.degoog')).toBe('degoog');
+  });
+});
+
+describe('fanoutPickerProviders', () => {
+  const allOptIn = {
+    CONTEXT_DEV_API_KEY: 'ctx-key',
+    KEENABLE_API_KEY: 'kn-key',
+    PI_WEB_AGENT_FIRECRAWL_API_KEY: 'fc-key'
+  };
+
+  it('offers keyed opt-in providers and keyless parallel while the implicit set stays unchanged', () => {
+    const search = { provider: 'duckduckgo' as const, fanout: { mode: 'on' as const } };
+
+    expect(fanoutPickerProviders(search, allOptIn)).toEqual(['duckduckgo', 'context', 'parallel', 'keenable', 'firecrawl']);
+    expect(usableSearchProviders(search, allOptIn)).toEqual(['duckduckgo']);
+  });
+
+  it('leaves out opt-in providers whose key is absent', () => {
+    const search = { provider: 'duckduckgo' as const };
+
+    expect(fanoutPickerProviders(search, {})).toEqual(['duckduckgo', 'parallel']);
+    expect(fanoutPickerProviders(search, { CONTEXT_DEV_API_KEY: '   ' })).toEqual(['duckduckgo', 'parallel']);
+  });
+
+  it('keeps the same order as usableSearchProviders for providers that are already usable', () => {
+    const search = { provider: 'duckduckgo' as const, baseUrl: 'http://localhost:8080' };
+    const env = { EXA_API_KEY: 'exa-key', PI_WEB_AGENT_BRAVE_API_KEY: 'brave-key' };
+
+    expect(fanoutPickerProviders(search, env)).toEqual(['duckduckgo', 'searxng', 'brave', 'exa', 'parallel']);
+    expect(usableSearchProviders(search, env)).toEqual(['duckduckgo', 'searxng', 'brave', 'exa']);
   });
 });

@@ -758,6 +758,81 @@ describe('web-agent config draft helpers', () => {
     expect(finalState.backends.search.fanout?.providers).toEqual(['duckduckgo']);
   });
 
+  describe('fanout picker for opt-in providers', () => {
+    const OPT_IN_ENV = ['CONTEXT_DEV_API_KEY', 'KEENABLE_API_KEY', 'PI_WEB_AGENT_FIRECRAWL_API_KEY'] as const;
+    const saved: Record<string, string | undefined> = {};
+
+    beforeEach(() => {
+      for (const name of OPT_IN_ENV) {
+        saved[name] = process.env[name];
+        delete process.env[name];
+      }
+    });
+
+    afterEach(() => {
+      for (const name of OPT_IN_ENV) {
+        if (saved[name] === undefined) delete process.env[name];
+        else process.env[name] = saved[name];
+      }
+    });
+
+    const fanoutLoaded = (search: Record<string, unknown>) => ({
+      global: { path: '/global/config.json', exists: false },
+      project: { path: '/project/config.json', exists: true, rawConfig: { tools: {} }, rawBackends: { search } },
+      effectiveConfig: DEFAULT_PRESENTATION_CONFIG,
+      effectiveBackends: {
+        search: search as any,
+        fetch: { provider: 'http' as const },
+        headless: { provider: 'local-browser' as const }
+      }
+    });
+
+    const theme = { fg: (_style: string, text: string) => text, bold: (text: string) => text };
+    const toggle = (backends: ReturnType<typeof createSettingsDraftState>['backends'], provider: string) =>
+      buildBackendSettingsItems('project', backends, theme).find((item) => item.id === `backend:search:fanout:provider:${provider}`);
+
+    it('shows a keyed opt-in provider as excluded when the implicit set does not include it', () => {
+      process.env.CONTEXT_DEV_API_KEY = 'ctx-key';
+      const state = createSettingsDraftState(fanoutLoaded({ provider: 'duckduckgo', fanout: { mode: 'on' } }), 'project');
+
+      expect(toggle(state.backends, 'context')?.currentValue).toBe('excluded');
+      expect(toggle(state.backends, 'parallel')?.currentValue).toBe('excluded');
+      expect(toggle(state.backends, 'duckduckgo')?.currentValue).toBe('included');
+    });
+
+    it('does not show an opt-in provider whose key is absent', () => {
+      const state = createSettingsDraftState(fanoutLoaded({ provider: 'duckduckgo', fanout: { mode: 'on' } }), 'project');
+
+      expect(toggle(state.backends, 'context')).toBeUndefined();
+      expect(toggle(state.backends, 'firecrawl')).toBeUndefined();
+      expect(toggle(state.backends, 'keenable')).toBeUndefined();
+    });
+
+    it('including an opt-in provider with an implicit set saves the implicit set plus that provider', () => {
+      process.env.CONTEXT_DEV_API_KEY = 'ctx-key';
+      const state = createSettingsDraftState(fanoutLoaded({ provider: 'duckduckgo', fanout: { mode: 'on' } }), 'project');
+
+      const included = applySettingsValue(state, 'backend:search:fanout:provider:context', 'included');
+      expect(included.backends.search.fanout?.providers).toEqual(['duckduckgo', 'context']);
+      expect(toggle(included.backends, 'context')?.currentValue).toBe('included');
+
+      const excluded = applySettingsValue(included, 'backend:search:fanout:provider:context', 'excluded');
+      expect(excluded.backends.search.fanout?.providers).toEqual(['duckduckgo']);
+      expect(toggle(excluded.backends, 'context')?.currentValue).toBe('excluded');
+    });
+
+    it('including a provider keeps existing explicit members the picker no longer offers', () => {
+      process.env.CONTEXT_DEV_API_KEY = 'ctx-key';
+      const state = createSettingsDraftState(
+        fanoutLoaded({ provider: 'duckduckgo', fanout: { mode: 'on', providers: ['duckduckgo', 'keenable'] } }),
+        'project'
+      );
+
+      const included = applySettingsValue(state, 'backend:search:fanout:provider:context', 'included');
+      expect(included.backends.search.fanout?.providers).toEqual(['duckduckgo', 'context', 'keenable']);
+    });
+  });
+
   it('validates backend urls for interactive prompts', () => {
     expect(validateBackendUrl('localhost:8080')).toEqual({ ok: false, message: 'Invalid URL. Include http:// or https://.' });
     expect(validateBackendUrl('ftp://localhost:8080')).toEqual({ ok: false, message: 'Invalid URL. Include http:// or https://.' });
@@ -1370,6 +1445,25 @@ describe('web-agent config commands', () => {
     await handler('settings', { ui: { custom, notify: vi.fn() } });
 
     expect(custom).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['save-results', 'Saved project Results settings'],
+    ['reset-results', 'Reset project Results settings'],
+    ['cancel', undefined]
+  ])('reports Results settings for %s', async (action, toast) => {
+    let handler: any;
+    const notify = vi.fn();
+    const saveResults = vi.fn();
+    const resetResults = vi.fn();
+    registerWebAgentConfigCommands({ registerCommand: (_name: string, command: any) => { handler = command.handler; } } as never,
+      { load: vi.fn().mockResolvedValue({}), saveResults, resetResults });
+    const custom = vi.fn().mockResolvedValueOnce('results').mockResolvedValueOnce({ action, scope: 'project', override: {} });
+    await handler('settings', { ui: { custom, notify } });
+    if (toast) expect(notify).toHaveBeenCalledWith(toast, 'info');
+    else expect(notify).not.toHaveBeenCalled();
+    expect(saveResults).toHaveBeenCalledTimes(Number(action === 'save-results'));
+    expect(resetResults).toHaveBeenCalledTimes(Number(action === 'reset-results'));
   });
 
   it('saves only presentation overrides from the presentation settings section', async () => {
@@ -2257,6 +2351,23 @@ describe('browser path settings', () => {
       effectiveBackends: DEFAULT_BACKEND_CONFIG
     }, 'project');
     expect(applySettingsValue(state, 'backend:search:provider', 'keenable').backends.search.provider).toBe('keenable');
+  });
+
+  it('lists firecrawl as a search backend with an env-var key row and no DuckDuckGo fallback', () => {
+    const items = buildBackendSettingsItems('project', { ...DEFAULT_BACKEND_CONFIG, search: { provider: 'firecrawl' } }, theme);
+    expect(items.find((item) => item.id === 'backend:search:provider')).toMatchObject({ currentValue: 'firecrawl', values: expect.arrayContaining(['firecrawl']) });
+    expect(items.find((item) => item.id === 'backend:secret:firecrawl')).toMatchObject({ label: 'Firecrawl API key', currentValue: 'env var' });
+    expect(items.find((item) => item.id === 'backend:search:fallback')).toMatchObject({ currentValue: 'off', values: ['off'] });
+  });
+
+  it('switches the draft search provider to firecrawl', () => {
+    const state = createSettingsDraftState({
+      global: { path: '/global/config.json', exists: false },
+      project: { path: '/project/config.json', exists: false },
+      effectiveConfig: DEFAULT_PRESENTATION_CONFIG,
+      effectiveBackends: DEFAULT_BACKEND_CONFIG
+    }, 'project');
+    expect(applySettingsValue(state, 'backend:search:provider', 'firecrawl').backends.search.provider).toBe('firecrawl');
   });
 
   it('shows the browser path field and the env var reminder in the backend section', () => {

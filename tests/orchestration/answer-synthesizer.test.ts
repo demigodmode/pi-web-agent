@@ -26,7 +26,7 @@ describe('synthesizeAnswer', () => {
   });
   it('explains when source authority was not established', () => {
     const result = synthesizeAnswer({ evidence: [], partial: true, caveatReasons: ['unknown-authority'] });
-    expect(result.caveat).toContain('source authority could not be confirmed');
+    expect(result.caveat).toContain('no official docs among the discovered sources, so the findings come from forums, blogs or unrecognized sites');
   });
   it('uses official evidence as primary findings', () => {
     expect(

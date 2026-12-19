@@ -1,0 +1,88 @@
+{
+  "id": "h1-playwright-install",
+  "prompt": "How do I install the Playwright browser binaries for Node?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T04:01:20.298Z",
+  "rawRows": [
+    {
+      "title": "Installation | Playwright - Node.js",
+      "url": "https://playwright.dev/docs/intro",
+      "snippet": "See the detailed guide on UI Mode for watch filters, step details and trace integration. Updating Playwright Update Playwright and download new browser binaries and their dependencies:"
+    },
+    {
+      "title": "How To Install Playwright in 2026: A Complete Guide",
+      "url": "https://www.browserstack.com/guide/playwright-install",
+      "snippet": "Learn how to install playwright to automate web testing, identify and change Playwrightrors, and improve frontend UI testing."
+    },
+    {
+      "title": "Installation | Playwright",
+      "url": "https://playwright.dev/agent-cli/installation",
+      "snippet": "Installation Prerequisites Node.js 20 or newer A coding agent: Claude Code, GitHub Copilot, or similar Global installation ... Using the version in your project If Playwright is already a dependency of the project, the CLI is available through it — no global install needed. It needs Playwright 1.59 or newer:"
+    },
+    {
+      "title": "Install Playwright: Complete Setup Guide (2026) - testheon.com",
+      "url": "https://testheon.com/install-playwright/",
+      "snippet": "Install Playwright with npm, Yarn or pnpm, set up browser binaries, verify your first run, and fix common Windows, macOS, Linux and CI setup errors."
+    },
+    {
+      "title": "How to Install Playwright in 5 Minutes (npm, yarn, pnpm)",
+      "url": "https://playwright.aims-ai.com/blog/how-to-install-playwright",
+      "snippet": "How to Install Playwright: Step-by-Step Setup Guide (2026) Everything you need to install and set up Playwright in 2026 — from npm, yarn, and pnpm installation to browser binaries, VS Code integration, and running your first test. Covers TypeScript, JavaScript, Python, Java, and .NET."
+    },
+    {
+      "title": "How to Install Playwright: Step-by-Step Guide 2026",
+      "url": "https://playwrightmasters.in/how-to-install-playwright/",
+      "snippet": "How to Install Playwright: Complete Step-by-Step Guide for Beginners To install Playwright Test for JavaScript or TypeScript, run npm init playwright@latest in your project folder, complete the setup prompts and run a test. A working setup needs the Node package, compatible browser binaries and the operating-system libraries those browsers require."
+    },
+    {
+      "title": "Use Playwright to automate and test in Microsoft Edge",
+      "url": "https://learn.microsoft.com/en-us/microsoft-edge/playwright/",
+      "snippet": "The Playwright library provides cross-browser automation through a single API. Playwright is a Node.js library to automate Chromium, Firefox, and WebKit with a single API. Playwright is built to enable cross-browser web automation that is evergreen, capable, reliable, and fast. Because Microsoft Edge is built on the open-source Chromium web platform, Playwright is also able to automate ..."
+    },
+    {
+      "title": "Node.js Testing with Playwright - W3Schools",
+      "url": "https://www.w3schools.com/nodejs/nodejs_playwright.asp",
+      "snippet": "Test your web app in a real browser from Node.js with Playwright: install it, write a first end-to-end test and run it."
+    },
+    {
+      "title": "Playwright Get Started - W3Schools",
+      "url": "https://www.w3schools.com/playwright/playwright_get_started.php",
+      "snippet": "Get Started with Playwright To get started, you create a Node.js project with Playwright and its browsers installed. This takes one command, and a few minutes for the download."
+    },
+    {
+      "title": "Playwright Installation & Setup Guide | QA Decoded",
+      "url": "https://qadecoded.com/topics/playwright-installation-setup",
+      "snippet": "Missing system libraries on Linux — run npx playwright install --with-deps to install the OS-level libraries the browser binaries need. Unsupported Node.js version — Playwright needs a supported Node.js release; check with node --version and use a current LTS version."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "h1-a",
+      "captured": true,
+      "title": "Installation | Playwright - Node.js",
+      "url": "https://playwright.dev/docs/intro",
+      "snippet": "See the detailed guide on UI Mode for watch filters, step details and trace integration. Updating Playwright Update Playwright and download new browser binaries and their dependencies:",
+      "pageUrl": "https://playwright.dev/docs/intro"
+    },
+    {
+      "page": "h1-b",
+      "captured": true,
+      "title": "Use Playwright to automate and test in Microsoft Edge",
+      "url": "https://learn.microsoft.com/en-us/microsoft-edge/playwright/",
+      "snippet": "The Playwright library provides cross-browser automation through a single API. Playwright is a Node.js library to automate Chromium, Firefox, and WebKit with a single API. Playwright is built to enable cross-browser web automation that is evergreen, capable, reliable, and fast. Because Microsoft Edge is built on the open-source Chromium web platform, Playwright is also able to automate ...",
+      "pageUrl": "https://learn.microsoft.com/en-us/microsoft-edge/playwright/"
+    }
+  ],
+  "notListedPages": [],
+  "droppedUrls": [
+    "https://www.browserstack.com/guide/playwright-install",
+    "https://playwright.dev/agent-cli/installation",
+    "https://testheon.com/install-playwright/",
+    "https://playwright.aims-ai.com/blog/how-to-install-playwright",
+    "https://playwrightmasters.in/how-to-install-playwright/",
+    "https://www.w3schools.com/nodejs/nodejs_playwright.asp",
+    "https://www.w3schools.com/playwright/playwright_get_started.php",
+    "https://qadecoded.com/topics/playwright-installation-setup"
+  ]
+}

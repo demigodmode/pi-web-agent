@@ -16,11 +16,13 @@ export type ResearchSourceKind =
 export type ResearchMethod = 'search' | 'http' | 'headless' | 'firecrawl' | 'github' | 'pdf' | 'youtube';
 
 export type ResearchEvidence = {
+  reused?: boolean;
   title: string;
   url: string;
   /** The link the user typed, set on every direct or repo read (also when it redirected). */
   requestedUrl?: string;
   sourceKind: ResearchSourceKind;
+  rankingKind?: ResearchSourceKind;
   method: Exclude<ResearchMethod, 'search'>;
   summary: string;
   supports: string[];

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { evidenceSourceKinds } from '../../src/orchestration/source-profile.js';
 import { decideNextResearchStep } from '../../src/orchestration/stop-decider.js';
 import type { ResearchEvidence } from '../../src/orchestration/research-types.js';
 import type { EvidenceQualityReport } from '../../src/orchestration/evidence-quality.js';
@@ -57,12 +58,17 @@ describe('decideNextResearchStep', () => {
     ).toBe('answer');
   });
 
-  it('stops with an authority caveat after two unfamiliar documentation sources', () => {
+  it.each([
+    [['https://react.dev/reference/a', 'https://docs.python.org/3/library/a'], ['react', 'python'], false, 'answer'],
+    [['https://djangoproject.com/start', 'https://djangoproject.com/topics'], ['django'], true, 'answer-with-caveat']
+  ] as const)('stops after reading %j', (urls, names, lowDiversity, action) => {
+    const sources = urls.map(url => ({ ...evidence('unknown', url), ...evidenceSourceKinds(url, new Set(names)) }));
+    expect(sources.map(item => item.sourceKind)).toEqual(['official-docs', 'official-docs']);
     expect(decideNextResearchStep({
-      evidence: [evidence('unknown', 'https://react.dev/reference/a'), evidence('unknown', 'https://docs.python.org/3/library/a')],
+      evidence: sources,
       suggestedHeadlessUrls: [], passIndex: 0, maxPasses: 3, headlessAttempts: 0, maxHeadlessAttempts: 2,
-      quality: quality({ caveatReasons: ['unknown-authority'] })
-    }).action).toBe('answer-with-caveat');
+      quality: quality({ flags: { hasLowDiversity: lowDiversity }, caveatReasons: lowDiversity ? ['low-diversity'] : [] })
+    }).action).toBe(action);
   });
 
   it('accepts discussion evidence for an explicit opinion question', () => {

@@ -43,7 +43,8 @@ function tokenAt(text: string, index: number): boolean {
  */
 function matchAt(text: string, pos: number, literal: string): number {
   let index = pos;
-  for (const char of literal) {
+  for (let offset = 0; offset < literal.length; offset++) {
+    const char = literal[offset];
     if (char === ' ') {
       const next = skipSpace(text, index);
       if (next === index) return -1;
@@ -74,6 +75,16 @@ function findPassage(text: string, passage: string, from: number, allowEllipsis:
     index = text.indexOf(head, index + 1);
   }
   return undefined;
+}
+
+/** Source offsets for labels after extraction, before passage chunking. */
+export function flaggedPassageSpans(text: string, flagged: readonly string[]): Span[] {
+  const spans: Span[] = [];
+  for (const label of matchFlaggedParagraphs(text, flagged)) {
+    let from = 0;
+    for (let span; (span = findPassage(text, label, from, true)); from = span.end) spans.push(span);
+  }
+  return spans;
 }
 
 function actualMatches(text: string, normalized: string): string[] {
