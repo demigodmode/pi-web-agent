@@ -1,5 +1,6 @@
 import { redditLinkSpans, trimLinkTail } from '../fetch/reddit.js';
 import { canonicalizeUrl } from './url.js';
+import { extractLocalPdfLinks, stripLocalPdfReferences } from './local-pdf-links.js';
 
 function normalizeDirectUrl(raw: string, opener = ''): string | undefined {
   return canonicalizeUrl(trimLinkTail(raw, opener), { canonicalizeHost: false });
@@ -30,15 +31,20 @@ function directCandidates(query: string): DirectCandidate[] {
   return found.sort((left, right) => left.start - right.start);
 }
 
+/** Links the user typed in the question, in order: http(s) URLs, bare Reddit post links and local PDFs (file:// URLs). */
 export function extractDirectUrls(query: string): string[] {
-  return [...new Set(directCandidates(query).map((candidate) => candidate.url))];
+  const ordered = [
+    ...directCandidates(query).map((candidate) => ({ index: candidate.start, url: candidate.url })),
+    ...extractLocalPdfLinks(query)
+  ].sort((left, right) => left.index - right.index);
+  return [...new Set(ordered.map((match) => match.url))];
 }
 
-/** The query with every direct link blanked out, so only the words around them are left. */
+/** The query with every direct link and local PDF path blanked out, so only the words around them are left. */
 export function stripDirectUrls(query: string): string {
   let rest = query;
   for (const candidate of directCandidates(query).reverse()) {
     rest = `${rest.slice(0, candidate.start)} ${rest.slice(candidate.end)}`;
   }
-  return rest;
+  return stripLocalPdfReferences(rest);
 }

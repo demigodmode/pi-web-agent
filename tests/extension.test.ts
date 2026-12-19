@@ -425,8 +425,33 @@ describe('Pi extension entrypoint', () => {
         fetch: { provider: 'firecrawl', baseUrl: 'http://localhost:3002' },
         headless: { provider: 'local-browser' }
       },
-      repoCache: expect.objectContaining({ root: expect.any(String) })
+      repoCache: expect.objectContaining({ root: expect.any(String) }),
+      allowLocalPdf: expect.any(Function)
     });
+  });
+
+  it('grants local PDF paths only from the user\'s own input, not from extension messages', async () => {
+    vi.resetModules();
+    const createResearchWorkflow = vi.fn().mockReturnValue({
+      run: vi.fn().mockResolvedValue({ decision: { action: 'answer' }, evidence: [], workerPass: {}, metadata: { searchPasses: 0, fetchedPages: 0, headlessAttempts: 0, exhaustedBudget: false } })
+    });
+    vi.doMock('../src/orchestration/index.js', () => ({ createResearchWorkflow }));
+    const { default: dynamicExtension } = await import('../src/extension.js');
+    const handlers = new Map<string, (event: any) => any>();
+    const tools: any[] = [];
+    const pi = {
+      registerTool: (tool: any) => tools.push(tool),
+      registerCommand: vi.fn(),
+      on: vi.fn((name: string, handler: (event: any) => any) => handlers.set(name, handler)),
+      __presentationConfigStore: { load: vi.fn().mockResolvedValue({ effectiveConfig: { defaultMode: 'compact', tools: {} } }) }
+    };
+    dynamicExtension(pi as never);
+    expect(await handlers.get('input')!({ type: 'input', text: 'read /tmp/typed.pdf', source: 'interactive' })).toEqual({ action: 'continue' });
+    handlers.get('input')!({ type: 'input', text: 'read /tmp/sent.pdf', source: 'extension' });
+    await tools.find((tool) => tool.name === 'web_explore').execute('tool-call-1', { query: 'example' });
+    const { allowLocalPdf } = createResearchWorkflow.mock.calls[0][0];
+    expect(allowLocalPdf('file:///tmp/typed.pdf')).toBe(true);
+    expect(allowLocalPdf('file:///tmp/sent.pdf')).toBe(false);
   });
 
   it('shows update changelog notice on session start when available', async () => {

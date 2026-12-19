@@ -29,6 +29,9 @@ import type { ResearchProgress } from './progress.js';
 import { createPresentationStats, type PresentationStats } from './presentation-stats.js';
 import { buildCallerContext, collectTaskPlanningGaps } from './caller-context.js';
 import { canonicalizeUrl, redactUrlForDisplay } from './url.js';
+import { isLocalPdfLink, stripLocalPdfReferences } from './local-pdf-links.js';
+import { localPdfProblem } from '../readers/local-pdf.js';
+import { readLocalPdf } from '../readers/local-pdf.js';
 
 const DEFAULT_MAX_PASSES = 3;
 const DEFAULT_MAX_FETCHES_PER_PASS = 4;
@@ -279,6 +282,8 @@ export function createResearchOrchestrator({
   checkStoredUrl = createNetworkGuard().assertUrlAllowed,
   worker,
   fetchDirect,
+  fetchLocalPdf = (input: ResearchFetchInput) => readLocalPdf(input.url),
+  allowLocalPdf = () => false,
   headlessFetch,
   researchRepo
 }: {
@@ -298,6 +303,10 @@ export function createResearchOrchestrator({
     }) => Promise<ResearchWorkerResult>;
   };
   fetchDirect?: (input: ResearchFetchInput) => Promise<WebFetchResponse>;
+  /** Local PDFs the user pasted (file:// links from the question). Never used for page or search links. */
+  fetchLocalPdf?: (input: ResearchFetchInput) => Promise<WebFetchResponse>;
+  /** True only for local PDF paths the user typed in their own messages (see local-pdf-grant.ts). */
+  allowLocalPdf?: (url: string) => boolean;
   headlessFetch: (input: ResearchFetchInput) => Promise<WebFetchHeadlessResponse>;
   /** Typed GitHub repo URLs (#72). Without it, they go through fetchDirect like any page. */
   researchRepo?: (input: RepoResearchInput) => Promise<RepoResearchResult>;
@@ -548,6 +557,45 @@ export function createResearchOrchestrator({
           else requiredFailure(url, 'read-failed', 'DIRECT_SOURCE_READ_FAILED', `Direct URL could not be read reliably: ${url}`);
           continue;
         }
+        if (isLocalPdfLink(url)) {
+          const problem = localPdfProblem(url);
+          if (problem) {
+            requiredFailure(url, 'read-failed', 'LOCAL_PDF_REFUSED', problem);
+            continue;
+          }
+          // The model writes the query, so a path it copied from a page is refused unless the user typed it.
+          if (!allowLocalPdf(url)) {
+            requiredFailure(url, 'read-failed', 'LOCAL_PDF_NOT_TYPED', 'Local files are only read when you type the path in your own message.');
+            continue;
+          }
+          throwIfAborted(signal);
+          if (!budget.claimFetch(url)) {
+            requiredFailure(url, budget.deadlineReached() ? 'deadline-unvisited' : 'limit', budget.deadlineReached() ? 'DIRECT_SOURCE_DEADLINE' : 'DIRECT_SOURCE_LIMIT', budget.deadlineReached() ? 'Source deadline reached before this file could be read.' : 'Source limit reached; use a follow-up call for this file.');
+            continue;
+          }
+          emit('fetch', 'started', url, linkPosition);
+          let localResult: WebFetchResponse;
+          try {
+            localResult = await budget.wait(fetchLocalPdf({ url, query, signal: budget.signal }));
+            presentationStats.recordRead(localResult, undefined, url);
+          } catch (error) {
+            if (signal?.aborted) throw error;
+            presentationStats.recordFailure(url);
+            requiredFailure(url, budget.deadlineReached() ? 'deadline-in-flight' : 'read-failed', 'DIRECT_SOURCE_READ_FAILED', `Local PDF could not be read: ${redactUrlForDisplay(url)}`);
+            continue;
+          } finally {
+            emit('fetch', 'settled', url);
+          }
+          throwIfAborted(signal);
+          const localEvidence = evidenceFromFetch(localResult, query, { requestedUrl: url });
+          if (localEvidence) {
+            allEvidence.push(localEvidence);
+            requiredSourceEvidence.push(localEvidence);
+          } else {
+            requiredFailure(url, 'read-failed', localResult.error?.code ?? 'DIRECT_SOURCE_READ_FAILED', localResult.error?.message ?? `Local PDF could not be read: ${redactUrlForDisplay(url)}`, localResult.error?.failure);
+          }
+          continue;
+        }
         if (!fetchDirect) {
           requiredFailure(url, 'read-failed', 'DIRECT_SOURCE_READ_FAILED', `Direct URL could not be read reliably: ${url}`);
           continue;
@@ -753,7 +801,9 @@ export function createResearchOrchestrator({
           gaps: planningGaps
         });
 
-        for (const plannedQuery of queries) {
+        for (const plannedDraft of queries) {
+          // The query actually sent, with any local path removed. This is what gets recorded.
+          const plannedQuery = stripLocalPdfReferences(plannedDraft);
           previousQueries.push(plannedQuery);
           throwIfAborted(signal);
           partialWorkerPass = undefined;
@@ -887,7 +937,7 @@ export function createResearchOrchestrator({
               });
 
               const needsMoreResearch = updatedDecision.action === 'search-again' || updatedMissingTargets.length > 0;
-              if (needsMoreResearch && (passIndex + 1 < DEFAULT_MAX_PASSES || plannedQuery !== queries.at(-1))) {
+              if (needsMoreResearch && (passIndex + 1 < DEFAULT_MAX_PASSES || plannedDraft !== queries.at(-1))) {
                 continue;
               }
               const exhaustedBudget = needsMoreResearch && passIndex + 1 >= DEFAULT_MAX_PASSES;
@@ -950,7 +1000,7 @@ export function createResearchOrchestrator({
           }
 
           if (decision.action === 'answer' || decision.action === 'answer-with-caveat') {
-            if (missingTargets.length > 0 && (passIndex + 1 < DEFAULT_MAX_PASSES || plannedQuery !== queries.at(-1))) {
+            if (missingTargets.length > 0 && (passIndex + 1 < DEFAULT_MAX_PASSES || plannedDraft !== queries.at(-1))) {
               continue;
             }
             const exhaustedBudget = decision.action === 'answer-with-caveat' && passIndex + 1 >= DEFAULT_MAX_PASSES;

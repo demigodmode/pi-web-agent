@@ -81,6 +81,8 @@ async function getEffectiveBackendConfig(pi: ExtensionAPI): Promise<BackendConfi
   }
 }
 
+import { createLocalPdfGrant, type LocalPdfGrant } from './orchestration/local-pdf-grant.js';
+
 export default function extension(pi: ExtensionAPI) {
   registerWebAgentConfigCommands(pi);
 
@@ -98,9 +100,11 @@ export default function extension(pi: ExtensionAPI) {
     cachedWebExplore?: ReturnType<typeof createWebExploreTool>;
     workflows: Set<Workflow>;
     operations: Set<Promise<unknown>>;
+    localPdfGrant: LocalPdfGrant;
   };
   const makeSession = (): Session => ({
     repoCache: makeRepoCache(),
+    localPdfGrant: createLocalPdfGrant(),
     workflows: new Set<Workflow>(),
     operations: new Set<Promise<unknown>>()
   });
@@ -168,7 +172,8 @@ export default function extension(pi: ExtensionAPI) {
     if (!configuredSession.cachedWebExplore || configuredSession.cachedBackendKey !== backendKey) {
       if (configuredSession.cachedWorkflow) retire(configuredSession.cachedWorkflow);
       configuredSession.cachedBackendKey = backendKey;
-      configuredSession.cachedWorkflow = createResearchWorkflow({ backendConfig, repoCache: configuredSession.repoCache });
+      const grant = configuredSession.localPdfGrant;
+      configuredSession.cachedWorkflow = createResearchWorkflow({ backendConfig, repoCache: configuredSession.repoCache, allowLocalPdf: (url) => grant.allows(url) });
       if (configuredSession.shutdownDeadline !== undefined) configuredSession.cachedWorkflow.disposePages?.();
       configuredSession.workflows.add(configuredSession.cachedWorkflow);
       configuredSession.cachedWebExplore = createWebExploreTool({ explore: leased(configuredSession.cachedWorkflow), now });
@@ -197,6 +202,14 @@ export default function extension(pi: ExtensionAPI) {
     await waitWithin(Promise.allSettled([...shuttingDown.workflows].flatMap((workflow) => [...(activeRunSettlements.get(workflow) ?? [])])), remaining());
     await waitWithin(Promise.allSettled([...shuttingDown.workflows].map(closeWorkflowNow)), remaining());
     await waitWithin(shuttingDown.repoCache.close(), remaining());
+  });
+
+  // Local PDF paths are readable only when the user typed them. Pi's input event sees typed (interactive),
+  // RPC and queued steer/follow-up input. Messages from extensions (source "extension") don't count.
+  // The text is left as it is.
+  pi.on('input', (event) => {
+    if (event.source === 'interactive' || event.source === 'rpc') session.localPdfGrant.recordUserText(event.text);
+    return { action: 'continue' };
   });
 
   pi.on('session_start', async (_event, ctx) => {

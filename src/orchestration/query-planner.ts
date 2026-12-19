@@ -1,3 +1,4 @@
+import { stripLocalPdfReferences } from './local-pdf-links.js';
 export type QueryPlanInput = {
   originalQuery: string;
   passIndex: number;
@@ -153,7 +154,13 @@ function implementationQuery(query: string) {
   return scopedQuery(siteScope(query), extractImportantWords(query), 'github.com');
 }
 
-export function planSearchQueries(input: QueryPlanInput): string[] {
+export function planSearchQueries(rawInput: QueryPlanInput): string[] {
+  // Local PDF paths are stripped before the words are picked, so no part of one reaches a search query.
+  const input = {
+    ...rawInput,
+    originalQuery: stripLocalPdfReferences(rawInput.originalQuery),
+    gaps: rawInput.gaps.map(stripLocalPdfReferences)
+  };
   if (input.passIndex === 0) return [normalizeWhitespace(input.originalQuery)];
   const scope = siteScope(input.originalQuery);
   const terms = extractImportantWords(input.originalQuery);
