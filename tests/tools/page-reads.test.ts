@@ -49,6 +49,31 @@ describe('page read lifetime', () => {
     expect((await read({ query, more: { url } })).continuationNotice).toContain('not stored in this session');
   });
 
+  it.each(['what does it say about coverage thresholds', 'thresholds', 'threshold config'])(
+    'finds the threshold section for "%s"', async find => {
+      const { read } = fixture(async () => httpBody('Coverage config details. '.repeat(250) + '\n\nThe threshold is 80%.'));
+      await read({ query });
+      const result = await read({ query, more: { url, find } });
+      expect(result.evidence?.[0].excerpts.map(e => e.text)).toEqual(['The threshold is 80%.']);
+    }
+  );
+
+  it('reports a missing threshold even when coverage appears everywhere', async () => {
+    const { read } = fixture(async () => httpBody('Coverage details. '.repeat(450)));
+    await read({ query });
+    const result = await read({ query, more: { url, find: 'coverage thresholds' } });
+    expect(result.continuationNotice).toBe('No passage on this page matches "coverage thresholds".');
+    expect(serializeExploreResult(result)).not.toContain('More available');
+  });
+
+  it('continues with unseen passages for a stopword-only find', async () => {
+    const { read } = fixture(async () => httpBody('Useful page information. '.repeat(250) + '\n\nA rare phrase at the end.'));
+    await read({ query });
+    const result = await read({ query, more: { url, find: 'what about it' } });
+    expect(result.evidence?.[0].alreadyShown).toBe(false);
+    expect(result.evidence?.[0].excerpts.length).toBeGreaterThan(0);
+  });
+
   it('drops cancelled history, then distinguishes repeated matches and exhaustion', async () => {
     const started = latch();
     const resume = latch();
