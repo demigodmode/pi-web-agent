@@ -1,0 +1,88 @@
+{
+  "id": "q2-coverage-reporter",
+  "prompt": "How do I pass options to a custom Vitest coverage reporter?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T02:43:34.066Z",
+  "rawRows": [
+    {
+      "title": "Reporters | Guide | Vitest",
+      "url": "https://vitest.dev/guide/reporters",
+      "snippet": "Reporters Vitest provides several built-in reporters to display test output in different formats, as well as the ability to use custom reporters. You can select different reporters either by using the --reporter command line option, or by including a reporters property in your configuration file."
+    },
+    {
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://vitest.dev/guide/coverage.html",
+      "snippet": "This is integrated with builtin coverage reporters with HTML output (html, html-spa, and lcov reporters). html reporter is enabled by default and this works out of the box."
+    },
+    {
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://v2.vitest.dev/guide/coverage",
+      "snippet": "Coverage Setup TIP It's recommended to always define coverage.include in your configuration file. This helps Vitest to reduce the amount of files picked by coverage.all. To test with coverage enabled, you can pass the --coverage flag in CLI. By default, reporter ['text', 'html', 'clover', 'json'] will be used."
+    },
+    {
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://main.vitest.dev/guide/coverage.html",
+      "snippet": "Coverage Providers V8 Provider Istanbul Provider Coverage Setup Including and Excluding Files from Coverage Report Custom Coverage Reporter Custom Coverage Provider Ignoring Code Coverage Performance HTML Report Theme HTML Report as a Single File Vitest UI Coverage in Agent Environments"
+    },
+    {
+      "title": "coverage | Config | Vitest",
+      "url": "https://main.vitest.dev/config/coverage",
+      "snippet": "Use this option to override with a custom coverage reporting location when using custom coverage reporters. Note that setting this option does not change where coverage HTML report is generated."
+    },
+    {
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://v3.vitest.dev/guide/coverage",
+      "snippet": "enable coverage.enabled=true in your configuration file or run Vitest with --coverage.enabled=true flag add html to the coverage.reporter list: you can also enable subdir option to put coverage report in a subdirectory"
+    },
+    {
+      "title": "Custom coverage reporters support · Issue #4150 · vitest-dev ... - GitHub",
+      "url": "https://github.com/vitest-dev/vitest/issues/4150",
+      "snippet": "What's the difference between Custom Coverage Provider and custom reporter support? Coverage providers are modules that integrate into Vitest's runtime and setup coverage support."
+    },
+    {
+      "title": "Coverage | Guide | Vitest v1.6",
+      "url": "https://v1.vitest.dev/guide/coverage",
+      "snippet": "Coverage Setup TIP It's recommended to always define coverage.include in your configuration file. This helps Vitest to reduce the amount of files picked by coverage.all. To test with coverage enabled, you can pass the --coverage flag in CLI. By default, reporter ['text', 'html', 'clover', 'json'] will be used."
+    },
+    {
+      "title": "How should I configure my custom reporter in Vitest UI?",
+      "url": "https://github.com/vitest-dev/vitest/issues/7354",
+      "snippet": "Clear and concise description of the problem This is our custom HTML reporter, and I want to use it in the coverage section of Vitest UI. Suggested solution It is recommended to configure the coverage reporter for coverage reports."
+    },
+    {
+      "title": "Coverage | Vitest 2 Docs - getbook.com",
+      "url": "https://www.getbook.com/en/book/vitest-2/guide/coverage",
+      "snippet": "Coverage Setup TIP It's recommended to always define coverage.include in your configuration file. This helps Vitest to reduce the amount of files picked by coverage.all. To test with coverage enabled, you can pass the --coverage flag in CLI. By default, reporter ['text', 'html', 'clover', 'json'] will be used."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "coverageGuide",
+      "captured": true,
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://vitest.dev/guide/coverage.html",
+      "snippet": "This is integrated with builtin coverage reporters with HTML output (html, html-spa, and lcov reporters). html reporter is enabled by default and this works out of the box.",
+      "pageUrl": "https://vitest.dev/guide/coverage"
+    },
+    {
+      "page": "issue4150",
+      "captured": true,
+      "title": "Custom coverage reporters support · Issue #4150 · vitest-dev ... - GitHub",
+      "url": "https://github.com/vitest-dev/vitest/issues/4150",
+      "snippet": "What's the difference between Custom Coverage Provider and custom reporter support? Coverage providers are modules that integrate into Vitest's runtime and setup coverage support.",
+      "pageUrl": "https://github.com/vitest-dev/vitest/issues/4150"
+    }
+  ],
+  "notListedPages": [],
+  "droppedUrls": [
+    "https://vitest.dev/guide/reporters",
+    "https://v2.vitest.dev/guide/coverage",
+    "https://main.vitest.dev/guide/coverage.html",
+    "https://main.vitest.dev/config/coverage",
+    "https://v3.vitest.dev/guide/coverage",
+    "https://v1.vitest.dev/guide/coverage",
+    "https://github.com/vitest-dev/vitest/issues/7354",
+    "https://www.getbook.com/en/book/vitest-2/guide/coverage"
+  ]
+}

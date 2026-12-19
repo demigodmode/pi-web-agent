@@ -1,5 +1,5 @@
 import { selectRelevantExcerpt } from '../extract/section-selector.js';
-import { matchingTerms } from '../extract/matching-terms.js';
+import { isQueryProperName, matchingTerms, querySymbols, QUERY_SYMBOL_BONUS } from '../extract/matching-terms.js';
 
 const MAX_PASSAGES = 3;
 const MAX_PASSAGE_CHARS = 900;
@@ -7,6 +7,9 @@ const MAX_PASSAGE_CHARS = 900;
 export type PassageCandidate = {
   text: string;
   order: number;
+  matchedTerms?: string[];
+  focusStart?: number;
+  orderedMatch?: number;
   score: number;
   codeBlock: boolean;
 };
@@ -137,7 +140,7 @@ const LEAD_IN_MAX_CHARS = 80;
 const SENTENCE_END = /[.!?;:…。！？；：।؟։።။॥۔]$/;
 const CLOSERS = /[)\]"'”’」』»]+$/;
 
-function isLeadIn(paragraph: string): boolean {
+export function isLeadIn(paragraph: string): boolean {
   if (isCodeBlock(paragraph) || paragraph.includes('\n')) return false;
   if (ATX_HEADING.test(paragraph)) return true;
   return codePointLength(paragraph) <= LEAD_IN_MAX_CHARS && !SENTENCE_END.test(paragraph.trim().replace(CLOSERS, ''));
@@ -250,23 +253,59 @@ function withoutRepeats(passages: Passage[]): Passage[] {
   return [...best.values()];
 }
 
+// Remember the strongest sentence for displays too short to show the passage.
+function sentenceFocus(text: string, scoreOf: (text: string, words: Set<string>) => number, positions: Map<string, number>) {
+  let start = 0;
+  let best = 0;
+  let orderedMatch = 0;
+  let offset = 0;
+  for (const sentence of text.split(/(?<=[.!?])(?=\s)|(?<=[。！？])|(?=\n)/u)) {
+    const words = matchingTerms(sentence.normalize('NFC').toLowerCase(), 'passage');
+    const score = scoreOf(sentence, new Set(words));
+    if (score > best) {
+      start = offset;
+      best = score;
+    }
+    if (SENTENCE_END.test(sentence.trimEnd())) {
+      let previous = -1;
+      let run = 0;
+      for (const word of words) {
+        const position = positions.get(word);
+        if (position === undefined || position === previous) continue;
+        run = position > previous ? run + 1 : 1;
+        orderedMatch = Math.max(orderedMatch, run);
+        previous = position;
+      }
+    }
+    offset += sentence.length;
+  }
+  return { ...(start ? { focusStart: start } : {}), orderedMatch };
+}
+
 export function rankEvidencePassages(text: string, query: string): PassageCandidate[] {
   const tokens = queryTokens(query);
   const terms = new Set(tokens.map((token) => token.toLowerCase()));
+  const symbols = querySymbols(query);
+  const positions = new Map([...terms].map((term, index) => [term, index]));
   const numbers = numericTokens(stripUrls(query));
-  const properNames = new Set(tokens.filter((token) => /^\p{Lu}/u.test(token) && Array.from(token).length >= 3));
-  const scoreOf = (chunk: string) => {
-    const chunkTerms = termsOf(chunk);
+  const properNames = new Set(tokens.filter(isQueryProperName));
+  const scoreOf = (chunk: string, chunkTerms = termsOf(chunk)) => {
     const overlap = [...terms].filter((term) => chunkTerms.has(term)).length;
     const numericBonus = [...numbers].filter((number) => numericTokens(chunk).has(number)).length;
     const properNameBonus = [...properNames].filter((name) => new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(chunk)).length;
-    return overlap + numericBonus + properNameBonus;
+    const symbolMatches = [...symbols].filter((name) => chunkTerms.has(name)).length;
+    return overlap + numericBonus + properNameBonus + QUERY_SYMBOL_BONUS * symbolMatches;
   };
   const units = keptUnits(evidenceUnits(text));
   let passages = passagesOf(units, scoreOf);
   if (passages.every((passage) => passage.score === 0)) passages = packedPassages(units, scoreOf);
   return withoutRepeats(passages)
-    .map((passage, order) => ({ ...passage, order }))
+    .map((passage, order) => {
+      const focus = passage.codeBlock || !passage.score ? {} : sentenceFocus(passage.text, scoreOf, positions);
+      const words = termsOf(passage.text);
+      const matchedTerms = [...terms].filter((term) => words.has(term));
+      return { ...passage, order, matchedTerms, ...focus };
+    })
     .sort((a, b) => b.score - a.score || a.order - b.order);
 }
 
