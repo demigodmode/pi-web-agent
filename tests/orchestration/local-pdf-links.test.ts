@@ -284,3 +284,19 @@ describe('session grant', () => {
     expect(createLocalPdfGrant().allows('file:///tmp/b.pdf')).toBe(false);
   });
 });
+
+describe('local paths next to the #168 link handling', () => {
+  it('keeps typed order across https, bare reddit and local pdf links', async () => {
+    const { extractDirectUrls } = await import('../../src/orchestration/direct-url.js');
+    expect(extractDirectUrls('read /tmp/a.pdf then redd.it/abc123 and https://example.com/b')).toEqual([
+      'file:///tmp/a.pdf',
+      'https://redd.it/abc123',
+      'https://example.com/b'
+    ]);
+  });
+
+  it("doesn't read intent words out of a local path", async () => {
+    const { classifyResearchIntent } = await import('../../src/orchestration/research-intent.js');
+    expect(classifyResearchIntent('read /tmp/compare-vendors.pdf').kind).toBe(classifyResearchIntent('read /tmp/vendors.pdf').kind);
+  });
+});

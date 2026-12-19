@@ -24,8 +24,12 @@ import { formatResearchProgress } from './orchestration/progress.js';
 import { serializeExploreResult } from './tools/serialize-explore-result.js';
 import { DEFAULT_RESULTS_CONFIG } from './results/config.js';
 import type { ModelContext } from './results/types.js';
+import { promptHasRedditLink } from './fetch/reddit.js';
 
 const SESSION_SHUTDOWN_GRACE_MS = 5_000;
+const REDDIT_LINK_NOTE_SECTION = 'reddit_link_note';
+// Per-turn prompt section (#168). Pi drops it from the next turn's prompt on its own, so it never reaches other turns.
+const REDDIT_LINK_NOTE = "The user's message includes a Reddit link, and Reddit blocks automated reads. Pass the full link to web_explore unchanged. Don't keyword-search it, curl it or fetch it in bash, and don't use mirrors or redlib. If web_explore refuses it, say so and ask the user to paste the thread text.";
 
 async function waitWithin<T>(work: Promise<T>, timeoutMs: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -124,6 +128,7 @@ export default function extension(pi: ExtensionAPI) {
   };
 
   const retire = (workflow: Workflow) => {
+    workflow.disposePages?.();
     if ((activeRuns.get(workflow) ?? 0) === 0) {
       closeWorkflow(workflow);
     } else {
@@ -169,6 +174,7 @@ export default function extension(pi: ExtensionAPI) {
       configuredSession.cachedBackendKey = backendKey;
       const grant = configuredSession.localPdfGrant;
       configuredSession.cachedWorkflow = createResearchWorkflow({ backendConfig, repoCache: configuredSession.repoCache, allowLocalPdf: (url) => grant.allows(url) });
+      if (configuredSession.shutdownDeadline !== undefined) configuredSession.cachedWorkflow.disposePages?.();
       configuredSession.workflows.add(configuredSession.cachedWorkflow);
       configuredSession.cachedWebExplore = createWebExploreTool({ explore: leased(configuredSession.cachedWorkflow), now });
     }
@@ -176,11 +182,20 @@ export default function extension(pi: ExtensionAPI) {
     return configuredSession.cachedWebExplore;
   }
 
+  pi.on('before_agent_start', (event) => {
+    // Older pi builds leave messageType unset, so only an explicit non-user start is skipped.
+    // Custom messages that start a run have no prompt text to check.
+    if (event.messageType !== undefined && event.messageType !== 'user') return;
+    if (typeof event.prompt !== 'string' || !promptHasRedditLink(event.prompt)) return;
+    event.systemPromptOptions.sections[REDDIT_LINK_NOTE_SECTION] = REDDIT_LINK_NOTE;
+  });
+
   pi.on('session_shutdown', async () => {
     const shuttingDown = session;
     const deadline = Date.now() + SESSION_SHUTDOWN_GRACE_MS;
     shuttingDown.shutdownDeadline = deadline;
     session = makeSession();
+    for (const workflow of shuttingDown.workflows) workflow.disposePages?.();
     const remaining = () => Math.max(0, deadline - Date.now());
     // A new session (after /new, /resume, /fork or a reload) starts with an empty cache.
     await waitWithin(Promise.allSettled([...shuttingDown.operations]), remaining());
@@ -219,6 +234,7 @@ export default function extension(pi: ExtensionAPI) {
       'Include every link the user supplied, unchanged, in the query: links in the query are read directly (GitHub issues and pull requests through the API, GitHub repositories cloned and searched), and reported if they cannot be read. ' +
       'Pi can still use git and gh for repository, issue, and pull request work, and tools the user explicitly requests.',
     parameters: Type.Object({
+      more: Type.Optional(Type.Object({ url: Type.String(), find: Type.Optional(Type.String()) }, { description: "Read more of a page a previous web_explore result came from." })),
       query: Type.String({ description: 'Short, specific search request, used as the first search as written. Skip filler like "can you find" or "please". Keep words that say what you want: "vs" for comparisons, version numbers, "API", "user opinions", "summarize" with a link. Include any links the user gave, unchanged.' })
     }),
     async execute(_toolCallId, params, signal, onUpdate, ctx) {
@@ -245,7 +261,7 @@ export default function extension(pi: ExtensionAPI) {
       const operation = (async () => {
         try {
           throwIfAborted(signal);
-          const secret = detectInputSecret(params.query);
+          const secret = detectInputSecret(params.query) ?? detectInputSecret(params.more?.url ?? '') ?? detectInputSecret(params.more?.find ?? '');
           if (secret) {
             const result = secretRefusal(secret);
             const presentation = buildExplorePresentation(result);
@@ -272,6 +288,7 @@ export default function extension(pi: ExtensionAPI) {
           const webExplore = await getConfiguredWebExplore(executionSession, loaded?.effectiveBackends);
           const result: WebExploreResponse = await webExplore({
             query: params.query,
+            ...(params.more ? { more: params.more } : {}),
             ...(signal ? { signal } : {}),
             startedAt,
             results,

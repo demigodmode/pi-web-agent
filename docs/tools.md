@@ -14,6 +14,10 @@ These are checks, not a sandbox. See [Running safely](/safety) for what they don
 
 ## `web_explore`
 
+The required `query` describes the research question. To continue an earlier direct HTTP text, HTML or rendered page read, pass `more: { url }` alongside it. Add `find` inside `more` to look for matching passages. Follow-ups stay local even if the page expired or the query contains another link.
+
+Direct reads can reuse a page for 30 minutes. Include "check again" with the link to fetch it fresh. Set `results.pageStore` to `false` to clear and disable the in-memory store on the next call. PDF, YouTube, GitHub reader, Firecrawl and repo results are outside the store.
+
 Use `web_explore` for web research questions:
 
 - current docs lookups

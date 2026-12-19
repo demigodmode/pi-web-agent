@@ -184,6 +184,7 @@ export type SearchFailure = {
 };
 
 export type WebExploreResponse = {
+  continuationNotice?: string;
   status: 'ok' | 'error';
   /** Monotonic wall time for this individual exploration invocation. */
   durationMs?: number;
@@ -199,6 +200,9 @@ export type WebExploreResponse = {
     method?: FetchMethod;
     excerpts: Array<{ text: string; anchor?: string }>;
     retrievedAt?: string;
+    reused?: boolean;
+    moreUrl?: string;
+    alreadyShown?: boolean;
     /** @deprecated Old persisted records can retain this ambiguous marker. */
     truncated?: boolean;
     retrievalCut?: boolean;

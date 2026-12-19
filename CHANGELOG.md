@@ -7,6 +7,8 @@ The format is intentionally simple and release-oriented.
 ## Unreleased
 
 ### Added
+- Direct text, HTML and browser reads can be reused for 30 minutes in the same session. Ask to "check again" for a fresh read.
+- Pass `more.url` to read the next passages from a stored page, or add `more.find` to look for specific text.
 - Type a path to a PDF on your disk (Linux or macOS style) and `web_explore` reads it like a pasted PDF link. Absolute paths, `~/` paths and `file://` links ending in `.pdf` count, and paths in backticks or double quotes can have spaces. Only paths you type in your own messages are read; paths from pages or search results never are. Relative paths aren't resolved, and local paths are kept out of search queries.
 - An opt-in Context.dev search backend with query-relevant Highlights for `web_explore`. Set `CONTEXT_DEV_API_KEY` and select `context` under Backends or list it in fanout. The key alone does not turn it on.
 - A `firecrawl` search backend for [Firecrawl](https://www.firecrawl.dev/?utm_source=pi-web-agent&utm_medium=integration) (#151). It's opt-in: set `PI_WEB_AGENT_FIRECRAWL_API_KEY` (the key Firecrawl fetch already reads) and select `firecrawl` under Backends or list it in fanout. The key alone doesn't turn it on.
@@ -15,8 +17,10 @@ The format is intentionally simple and release-oriented.
 - None.
 
 ### Fixed
+- Search excerpts keep more of the explanation or example that matches the question when space is tight (#133).
 - An API key with a stray newline no longer shows up in search errors or doctor output; the message says the key can't be sent in a header.
 - Opt-in search providers can be added to the fanout list from Settings → Backends: Context, Firecrawl and Keenable once their key is set, and Parallel, which needs no key.
+- When a message that starts a turn includes a Reddit link, the model gets a short note for that turn to pass the link to `web_explore` and not search for it, curl it or use mirrors. Reddit post links typed without `https://` (like `redd.it/abc123`) are read as links too, so they get the same refusal (#168). Messages queued while a run is active don't get the note.
 
 ### Breaking
 - None.

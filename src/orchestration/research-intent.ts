@@ -1,5 +1,5 @@
-import { extractDirectUrls } from './direct-url.js';
-import { isLocalPdfLink, normalizeLocalPdfUrl, stripLocalPdfReferences } from './local-pdf-links.js';
+import { extractDirectUrls, stripDirectUrls } from './direct-url.js';
+import { isLocalPdfLink, normalizeLocalPdfUrl } from './local-pdf-links.js';
 import type { ResearchEvidence } from './research-types.js';
 import { parseRepoUrl } from '../repo/repo-url.js';
 import { canonicalizeUrl } from './url.js';
@@ -153,7 +153,7 @@ const LINK_FILLER_WORDS = new Set([
 ]);
 
 function hasOnlyLinkFiller(query: string): boolean {
-  const remainder = stripLocalPdfReferences(query.replace(/https?:\/\/\S+/gi, ' ')).toLowerCase().split(/[^a-z0-9]+/);
+  const remainder = stripDirectUrls(query).toLowerCase().split(/[^a-z0-9]+/);
   return remainder.every((word) => word === '' || LINK_FILLER_WORDS.has(word));
 }
 
@@ -163,8 +163,10 @@ function asksForExternalOpinions(query: string): boolean {
 
 export function classifyResearchIntent(query: string): ResearchIntent {
   const urls = extractDirectUrls(query);
+  // Intent words count only outside links, so a slug like /compare-tools/ doesn't make a comparison.
+  const words = stripDirectUrls(query);
   const urlTargets: ResearchTarget[] = urls.map((value) => ({ kind: 'url', value }));
-  const compare = /\b(?:compare|comparison|versus|vs\.?)\b/i.test(query);
+  const compare = /\b(?:compare|comparison|versus|vs\.?)\b/i.test(words);
   if (compare) {
     const targets = [...urlTargets];
     if (urls.length === 1) {
@@ -180,14 +182,14 @@ export function classifyResearchIntent(query: string): ResearchIntent {
   if (urls.length > 0 && hasOnlyLinkFiller(query)) {
     return { kind: 'read', targets: urlTargets, requiresAlternative: false };
   }
-  if (urls.length === 1 && /\b(?:read|summari[sz]e)\b/i.test(query) &&
-    !/\bhow\s+to\s+(?:read|summari[sz]e)\b/i.test(query) &&
-    !/\b(?:alternatives?|other sources?|research|find|compare|versus|vs\.?)\b/i.test(query)) {
+  if (urls.length === 1 && /\b(?:read|summari[sz]e)\b/i.test(words) &&
+    !/\bhow\s+to\s+(?:read|summari[sz]e)\b/i.test(words) &&
+    !/\b(?:alternatives?|other sources?|research|find|compare|versus|vs\.?)\b/i.test(words)) {
     return { kind: 'read', targets: urlTargets, requiresAlternative: false };
   }
   if (urls.length === 1 && parseRepoUrl(urls[0]) &&
-    !/\b(?:alternatives?|other sources?|research)\b/i.test(query) &&
-    !asksForExternalOpinions(query)) {
+    !/\b(?:alternatives?|other sources?|research)\b/i.test(words) &&
+    !asksForExternalOpinions(words)) {
     return { kind: 'read', targets: urlTargets, requiresAlternative: false };
   }
   return { kind: 'research', targets: [], requiresAlternative: false };

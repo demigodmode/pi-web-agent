@@ -1,10 +1,12 @@
+import { PageStore, bindings, type More, type StoredPage } from '../cache/page-store.js';
+import { createNetworkGuard, findGuardError } from '../fetch/network-guard.js';
 import type { Attempt, ResearchFetchInput, SearchFailure, SearchProviderName, SearchUnavailable, WebFetchHeadlessResponse, WebFetchResponse } from '../types.js';
 import { throwIfAborted } from '../abort.js';
 import { failureOf, isTerminalFailure } from '../backends/failure.js';
 import { rankEvidence } from './evidence-ranker.js';
 import { planSearchQueries } from './query-planner.js';
 import { classifySourceProfile } from './source-profile.js';
-import { extractDirectUrls } from './direct-url.js';
+import { extractDirectUrls, stripDirectUrls } from './direct-url.js';
 import type {
   ResearchEvidence,
   ResearchGap,
@@ -215,7 +217,7 @@ function buildMetadata({
   const siteBlockedReads = allGaps.filter((gap) => gap.failure?.kind === 'site_blocks_automation').length;
   return {
     searchPasses: executedQueries.length,
-    fetchedPages: allEvidence.length + allGaps.length + allLowValueOutcomes.length,
+    fetchedPages: allEvidence.filter(item => !item.reused).length + allGaps.length + allLowValueOutcomes.length,
     ...(siteBlockedReads ? { siteBlockedReads } : {}),
     headlessAttempts: budget?.headless ?? headlessAttempts,
     exhaustedBudget,
@@ -235,6 +237,7 @@ function buildMetadata({
 }
 
 type ResearchOrchestratorResult = {
+  continuation?: { page?: StoredPage; store?: PageStore };
   decision: ResearchOrchestratorDecision;
   evidence: ResearchEvidence[];
   workerPass: ResearchWorkerResult;
@@ -275,6 +278,8 @@ function decisionForAnswer({
 }
 
 export function createResearchOrchestrator({
+  supportsPageStore = true,
+  checkStoredUrl = createNetworkGuard().assertUrlAllowed,
   worker,
   fetchDirect,
   fetchLocalPdf = (input: ResearchFetchInput) => readLocalPdf(input.url),
@@ -282,6 +287,8 @@ export function createResearchOrchestrator({
   headlessFetch,
   researchRepo
 }: {
+  supportsPageStore?: boolean;
+  checkStoredUrl?: (url: string) => Promise<void>;
   worker: {
     run: (input: {
       query: string;
@@ -304,6 +311,8 @@ export function createResearchOrchestrator({
   /** Typed GitHub repo URLs (#72). Without it, they go through fetchDirect like any page. */
   researchRepo?: (input: RepoResearchInput) => Promise<RepoResearchResult>;
 }) {
+  let activeStore: PageStore | undefined;
+  let retired = false;
   const pending = new Set<Promise<unknown>>();
   // Whatever is tracked settles into a promise that never rejects, so a throwing or non-promise
   // value (a mocked headless fetch returning nothing) can't keep the drain loop spinning (#149).
@@ -314,10 +323,27 @@ export function createResearchOrchestrator({
   };
 
   return {
-    async run({ query, signal, onProgress }: { query: string; signal?: AbortSignal; onProgress?: (event: ResearchProgress) => void }): Promise<ResearchOrchestratorResult> {
+    disposePages() { retired = true; activeStore?.dispose(); activeStore = undefined; },
+    async run({ query, more, pageStore, signal, onProgress }: { query: string; more?: More; pageStore?: boolean; signal?: AbortSignal; onProgress?: (event: ResearchProgress) => void }): Promise<ResearchOrchestratorResult> {
       // Direct links are contractual inputs. Reserve their bounded work before
       // discretionary search gets a chance to spend the run budget.
+      if (pageStore === false) { activeStore?.dispose(); activeStore = undefined; }
+      const store = !supportsPageStore || retired || pageStore === false ? undefined : activeStore ??= new PageStore(checkStoredUrl);
+      if (more) {
+        const key = canonicalizeUrl(more.url, { canonicalizeHost: false });
+        const page = key ? await store?.lookup(key) : undefined;
+        throwIfAborted(signal);
+        return {
+          continuation: { store, page },
+          decision: decisionForAnswer({ action: 'answer', query, ranked: [], exhaustedBudget: false }),
+          evidence: [], requiredSourceEvidence: [], requiredSourceFailures: [],
+          workerPass: combinedWorkerPass({ previousQueries: [], allGaps: [], allLowValueOutcomes: [], exhaustedBudget: false }),
+          metadata: buildMetadata({ executedQueries: [], allEvidence: [], allGaps: [], allLowValueOutcomes: [], headlessAttempts: 0, exhaustedBudget: false })
+        };
+      }
       const typedUrls = extractDirectUrls(query);
+      const refreshRequested = /\b(?:refresh the page|re-read|reread|read it again|check again|anything new(?:er)?|has it changed|changed since)\b/i
+        .test(query.replace(/https?:\/\/\S+/gi, ' '));
       const budget = createResearchRunBudget({
         signal,
         track,
@@ -332,7 +358,7 @@ export function createResearchOrchestrator({
         try { onProgress({ phase, ...(state ? { state } : {}), ...(target ? { target } : {}), ...(position ? { position } : {}), searches, fetches, headless, pagesRead: stats.pagesRead, failedReads: stats.failedReads }); } catch { /* Progress is observational. */ }
       };
       const intent = classifyResearchIntent(query);
-      const opinionQuestion = isOpinionQuestion(query);
+      const opinionQuestion = isOpinionQuestion(stripDirectUrls(query));
       const allEvidence: ResearchEvidence[] = [];
       const allGaps: ResearchGap[] = [];
       const allLowValueOutcomes: ResearchLowValueOutcome[] = [];
@@ -575,6 +601,46 @@ export function createResearchOrchestrator({
           continue;
         }
         throwIfAborted(signal);
+        const oldVersion = refreshRequested ? store?.storedVersion(url) : undefined;
+        const publishEvidence = async (content: object, evidence: ResearchEvidence) => {
+          if (!store) return;
+          const published = await store.publish(url, content, evidence);
+          if (!published && oldVersion !== undefined && store.storedVersion(url) === oldVersion) store.remove(url);
+        };
+        if (store && !refreshRequested && !budget.deadlineReached()) {
+          let refusal: unknown;
+          let page: StoredPage | undefined;
+          try {
+            page = await budget.wait(store.lookup(url, error => { refusal = error; }));
+          } catch (error) {
+            if (signal?.aborted || !budget.deadlineReached()) throw error;
+            requiredFailure(url, 'deadline-in-flight', 'DIRECT_SOURCE_DEADLINE', 'Source deadline reached while checking the stored page.');
+            continue;
+          }
+          if (refusal) {
+            const blocked = findGuardError(refusal);
+            requiredFailure(url, 'read-failed', blocked?.code ?? 'DESTINATION_REFUSED',
+              blocked?.message ?? 'The destination is no longer allowed.', { kind: 'guard_refused' });
+            presentationStats.recordFailure(url);
+            continue;
+          }
+          throwIfAborted(signal);
+          if (page) {
+            const text = page.passages.map(p => p.text).join('\n\n');
+            const cached = { status: 'ok' as const, url: page.url, metadata: { method: page.method, cacheHit: true, retrievalCut: page.retrievalCut },
+              content: { title: page.title, text, sourceSafety: {
+                flaggedParagraphs: page.passages.flatMap(p => p.safety.flaggedParagraphs), agentNotes: page.passages[0].safety.agentNotes
+              } } };
+            const evidence = evidenceFromFetch(cached, query, { requestedUrl: url, trustedContent: true })!;
+            evidence.reused = true;
+            evidence.retrievedAt = page.retrievedAt;
+            bindings.set(evidence, { store, page });
+            presentationStats.recordRead(cached, page.method, url);
+            allEvidence.push(evidence);
+            requiredSourceEvidence.push(evidence);
+            continue;
+          }
+        }
         if (!budget.claimFetch(url)) {
           requiredFailure(url, budget.deadlineReached() ? 'deadline-unvisited' : 'limit', budget.deadlineReached() ? 'DIRECT_SOURCE_DEADLINE' : 'DIRECT_SOURCE_LIMIT', budget.deadlineReached() ? 'Source deadline reached before this URL could be read.' : 'Source limit reached; use a follow-up call for this URL.');
           continue;
@@ -597,6 +663,7 @@ export function createResearchOrchestrator({
         if (directResult.metadata.attempts) runAttempts.push(...directResult.metadata.attempts);
         const directEvidence = evidenceFromFetch(directResult, query, { requestedUrl: url });
           if (directEvidence) {
+            await publishEvidence(directResult.content!, directEvidence);
             allEvidence.push(directEvidence);
             requiredSourceEvidence.push(directEvidence);
             continue;
@@ -633,6 +700,7 @@ export function createResearchOrchestrator({
               throwIfAborted(signal);
               const headlessEvidence = evidenceFromHeadless(headlessResult, query, url);
               if (headlessEvidence) {
+                await publishEvidence(headlessResult.content!, headlessEvidence);
                 allEvidence.push(headlessEvidence);
                 requiredSourceEvidence.push(headlessEvidence);
               } else if (headlessResult.error) {
