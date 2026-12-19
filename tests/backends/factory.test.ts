@@ -2116,3 +2116,11 @@ describe('cancelling through the real guard proxy (#59)', () => {
     }
   });
 });
+
+it('uses the live target verdict for an unresolved stored destination', async () => {
+  const networkGuard = createNetworkGuard({}, { lookup: async () => { throw Error('DNS timeout'); } });
+  const backend = createBackendSet(DEFAULT_BACKEND_CONFIG, { ...offlineNetworkDeps(), networkGuard });
+  try {
+    await expect(backend.checkStoredUrl!('https://example.org/a')).resolves.toBeUndefined();
+  } finally { await backend.close?.(); }
+});

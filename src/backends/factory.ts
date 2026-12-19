@@ -1,3 +1,4 @@
+import { captures } from '../cache/page-store.js';
 import { createFirecrawlFetcher } from '../fetch/firecrawl-fetch.js';
 import { createHttpFetcher } from '../fetch/http-fetch.js';
 import { createProxyFetch, resolveProxyCredentials } from '../fetch/proxy-fetch.js';
@@ -43,6 +44,7 @@ import { researchRepo, type RepoResearchInput, type RepoResearchResult } from '.
 
 export type BackendSet = {
   search: (input: SearchInput) => Promise<WebSearchResponse>;
+  checkStoredUrl?: (url: string) => Promise<void>;
   fetchPage: (input: ResearchFetchInput) => Promise<WebFetchResponse>;
   headlessFetch: (input: ResearchFetchInput) => Promise<WebFetchHeadlessResponse>;
   /** Typed GitHub repo URLs (#72). Only there when the extension handed over its repo cache. */
@@ -178,7 +180,10 @@ function withTargetGuard(
     }
     // The address lookup can take a while; don't start the fetch if the run was cancelled meanwhile.
     throwIfAborted(input.signal);
-    return fetchPage(input);
+    const response = await fetchPage(input);
+    const capture = response.content && captures.get(response.content);
+    if (capture) capture.checkedUrl = input.url;
+    return response;
   };
 }
 
@@ -474,6 +479,7 @@ export function createBackendSet(
   const guardedPage = withTargetGuard(fetchPageWithReaders, networkGuard, config.fetch.provider === 'firecrawl' ? 'firecrawl' : 'http');
   return {
     search,
+    checkStoredUrl: url => networkGuard.assertUrlAllowed(url),
     // Reddit is checked before the guard so a refused page costs no DNS lookup either.
     fetchPage: async (input) => (isRedditUrl(input.url) ? redditPage(input) : guardedPage(input)),
     headlessFetch: createHeadlessFetch({ fetchPage: headlessPage }),

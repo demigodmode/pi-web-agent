@@ -1,3 +1,5 @@
+import { captures } from '../cache/page-store.js';
+import { baselineBlocks } from '../extract/readability.js';
 import { chromium } from 'playwright';
 import { abortError, throwIfAborted } from '../abort.js';
 import { extractReadableContentForQuery, extractReadableContentSafely } from '../extract/readability.js';
@@ -303,6 +305,7 @@ export async function headlessFetch(
     throwIfAborted(signal);
     const statusAfterEvaluation = targetFailure();
     if (statusAfterEvaluation) return statusAfterEvaluation;
+    const beforeCapture = page.url?.();
     const html = await page.content();
     const statusAfterContent = targetFailure();
     if (statusAfterContent) return statusAfterContent;
@@ -313,7 +316,8 @@ export async function headlessFetch(
     const queryExtraction = query ? extractReadableContentForQuery(html, query, 4000, { hiddenText: 'processed' }) : undefined;
     const extraction = queryExtraction ?? baselineExtraction;
     const cleanedBaselineText = cleanupRenderedText(baselineExtraction.content.text);
-    const note = finalUrlAgentFileNote(page.url?.() ?? url);
+    const destination = page.url?.();
+    const note = finalUrlAgentFileNote(destination ?? url);
     const cleanedContent = {
       ...extraction.content,
       text: cleanupRenderedText(extraction.content.text),
@@ -344,6 +348,7 @@ export async function headlessFetch(
       };
     }
 
+    if (destination && destination === beforeCapture) captures.set(cleanedContent, { destination, flaggedParagraphs: baselineExtraction.content.sourceSafety?.flaggedParagraphs, blocks: () => baselineBlocks(baselineExtraction), cut: false });
     return {
       status: 'ok',
       url,

@@ -1,3 +1,5 @@
+import { baselineBlocks } from '../extract/readability.js';
+import { captures } from '../cache/page-store.js';
 import { extractReadableContentForQuery, extractReadableContentSafely } from '../extract/readability.js';
 import { clipCodePoints, codePoints } from '../results/content-length.js';
 import { selectRelevantContent } from '../extract/section-selector.js';
@@ -203,6 +205,7 @@ function htmlPage({
     };
   }
 
+  if (response.url) captures.set(content, { destination: response.url, flaggedParagraphs: baselineExtraction.content.sourceSafety?.flaggedParagraphs, blocks: () => baselineBlocks(baselineExtraction), cut: retrievalCut });
   return {
     status: 'ok',
     url: response.url,
@@ -333,6 +336,7 @@ export function createHttpFetcher({
       ...(selection?.anchor ? { sectionAnchor: selection.anchor } : {})
     };
 
+    if (response.url && !hasBotCheckContent(prose)) captures.set(content, { destination: response.url, flaggedParagraphs: content.sourceSafety.flaggedParagraphs, blocks: () => prose.split(/\n\s*\n/).map(text => ({ text })), cut: body.cut });
     return {
       status: 'ok',
       url: finalUrl,
