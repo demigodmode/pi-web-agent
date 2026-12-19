@@ -1,7 +1,7 @@
 import { resolveSearchBaseUrl, type BackendConfig, type FirecrawlOptions, type SearxngOptions } from './config.js';
 import { BROWSER_PATH_CONFIG_KEY, BROWSER_PATH_ENV, type BrowserResolutionResult } from '../fetch/browser-resolution.js';
 import { classifyEnvelopeFailure } from './provider-failure.js';
-import { credentialEnvValues, describeTransportError } from './transport-error.js';
+import { credentialEnvValues, describeTransportError, redactSecrets } from './transport-error.js';
 import { createParallelSearchTool } from '../search/parallel.js';
 import { createKeenableSearchTool } from '../search/keenable.js';
 import { createContextSearchTool } from '../search/context.js';
@@ -109,7 +109,7 @@ async function degoogDoctorLines(baseUrl: string, fetchImpl: typeof fetch, timeo
       if (!Array.isArray(json?.results) || !timings) {
         lines.push('search backend: degoog warning (unexpected response)');
       } else if (allEnginesFailed(timings)) {
-        lines.push(`search backend: degoog warning (every engine failed: ${describeEngineFailures(timings)})`);
+        lines.push(`search backend: degoog warning (every engine failed: ${redactSecrets(describeEngineFailures(timings), credentialEnvValues())})`);
       } else if (lines.length === 0) {
         lines.push('search backend: degoog ok');
       }
@@ -361,7 +361,7 @@ export async function checkBackendHealth(
           // an (empty) organic array — that is the shape a rejected key comes back in.
           const envelope = classifyEnvelopeFailure(json);
           if (envelope) {
-            lines.push(`search backend: google-serp warning (${envelope.message})`);
+            lines.push(`search backend: google-serp warning (${redactSecrets(envelope.message, [apiKey, ...credentialEnvValues()])})`);
           } else {
             lines.push(Array.isArray(json.organic)
               ? 'search backend: google-serp ok'

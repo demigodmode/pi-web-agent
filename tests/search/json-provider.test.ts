@@ -194,3 +194,17 @@ describe('json provider key safety', () => {
     expect(JSON.stringify(result)).not.toContain('SENTINEL');
   });
 });
+
+describe('json provider keyless header errors', () => {
+  it('uses the neutral header wording when no key is configured', async () => {
+    const search = provider(fetch, {
+      apiKey: undefined,
+      requiresKey: false,
+      request: () => ({ url: 'https://api.test/search', init: { headers: { 'X-Thing': 'bad\nvalue' } } })
+    });
+    const result = await search({ query: 'q' });
+
+    expect(result.error?.message).toBe("Exa search request failed: a request header has a value that can't be sent (check for a stray newline)");
+    expect(result.error?.message).not.toContain('API key');
+  });
+});

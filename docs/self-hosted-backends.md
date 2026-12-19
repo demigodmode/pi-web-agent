@@ -490,7 +490,7 @@ Fanout has three modes:
 
 When fanout runs, the provider set defaults to the providers you have actually configured: DuckDuckGo (always, keyless), SearXNG or degoog if you gave it a baseUrl, and each hosted provider only when its API key is set. Providers you have not set up are not offered or queried.
 
-To select which providers fan out, set the fanout mode from **Settings → Backends**, then toggle individual providers on or off. The list shows the providers you have set up: the usable ones, plus opt-in providers (Context, Firecrawl, Keenable, Parallel) whose key is set even if you have not selected them yet. Turning one of those on adds it to the list. Until you touch the list, fanout still uses only the usable providers. You can also edit `backends.search.fanout.providers` directly in the config file.
+To select which providers fan out, set the fanout mode from **Settings → Backends**, then toggle individual providers on or off. The list shows the providers you have set up: the usable ones, plus opt-in providers you have not selected yet: Context, Firecrawl and Keenable once their key is set, and Parallel, which needs no key. Turning one of those on adds it to the list. Until you touch the list, fanout still uses only the usable providers. You can also edit `backends.search.fanout.providers` directly in the config file.
 
 The selected primary provider always participates, even if its toggle says `excluded` or you omit it from `fanout.providers`. A configured DuckDuckGo fallback is also included under fanout, even when it is absent from that list. Disabling fallback stops this automatic DuckDuckGo addition; excluding the primary requires selecting a different primary. An omitted or empty provider list uses all usable providers.
 

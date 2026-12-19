@@ -296,3 +296,19 @@ describe('firecrawl fetch cancellation', () => {
     expect(result.error?.message).toContain('did not answer within');
   });
 });
+
+describe('firecrawl fetch redaction', () => {
+  it('redacts a short configured key from a transport error', async () => {
+    const result = await createFirecrawlFetcher({
+      baseUrl: 'https://firecrawl.test',
+      apiKey: 'dev-key',
+      fetchImpl: vi.fn(async () => {
+        throw new TypeError('socket refused dev-key');
+      }) as unknown as typeof fetch
+    })('https://page.test/');
+
+    expect(result.status).toBe('error');
+    expect(result.error?.message).toBe('Firecrawl scrape failed: socket refused [redacted]');
+    expect(JSON.stringify(result)).not.toContain('dev-key');
+  });
+});

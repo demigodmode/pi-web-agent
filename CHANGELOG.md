@@ -15,7 +15,7 @@ The format is intentionally simple and release-oriented.
 
 ### Fixed
 - An API key with a stray newline no longer shows up in search errors or doctor output; the message says the key can't be sent in a header.
-- Opt-in search providers (Context, Firecrawl, Keenable, Parallel) can be added to the fanout list from Settings → Backends once their key is set.
+- Opt-in search providers can be added to the fanout list from Settings → Backends: Context, Firecrawl and Keenable once their key is set, and Parallel, which needs no key.
 
 ### Breaking
 - None.

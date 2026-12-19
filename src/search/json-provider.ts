@@ -1,4 +1,4 @@
-import { describeTransportError } from '../backends/transport-error.js';
+import { describeTransportError, redactSecrets } from '../backends/transport-error.js';
 import { classifyHttpFailure, readResponseParts, type ClassifiedProvider, type EnvelopeFailure } from '../backends/provider-failure.js';
 import { buildSearchPresentation } from '../presentation/search-presentation.js';
 import type { FailureInfo, SearchInput, SearchProviderName, SearchResult, WebSearchResponse } from '../types.js';
@@ -104,14 +104,17 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     // `organic` array would otherwise be reported as a successful, empty search.
     const envelope = body === undefined ? undefined : options.bodyFailure?.(body);
     if (envelope) {
-      return error('FETCH_FAILED', `${label} search request failed: ${envelope.message}.`, envelope.failure);
+      return error('FETCH_FAILED', `${label} search request failed: ${redactSecrets(envelope.message, [options.apiKey])}.`, envelope.failure);
     }
 
     const normalized = body === undefined ? undefined : options.normalize(body);
     if (!normalized) return badResponse();
     if (normalized.rawCount > 0 && normalized.results.length === 0) return badResponse();
     if (normalized.results.length === 0 && options.isDegradedEmpty?.(body)) {
-      const message = options.degradedMessage?.(body) ?? `${label} returned no results because some of its sources were unavailable.`;
+      const message = redactSecrets(
+        options.degradedMessage?.(body) ?? `${label} returned no results because some of its sources were unavailable.`,
+        [options.apiKey]
+      );
       return error('BAD_RESPONSE', message, { kind: 'bad_response', httpStatus: response.status });
     }
 
