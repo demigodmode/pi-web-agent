@@ -26,15 +26,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
-const MANIFEST_PATH = path.join(REPO, 'tests', 'replay', 'passage-manifest.json');
+const DEFAULT_MANIFESTS = [path.join(REPO, 'tests', 'replay', 'passage-manifest.json')];
 const DEFAULT_OUT = path.join(REPO, 'local_docs', 'replay-results', '133-smoke');
 const DEFAULT_LENGTHS = ['auto8k', 'standard'];
 const CELL_TIMEOUT_MS = 300_000;
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
-function loadManifest() {
-  const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
+function loadManifest(paths = DEFAULT_MANIFESTS) {
+  const parts = paths.map((p) => JSON.parse(readFileSync(p, 'utf8')));
+  const base = parts.find((p) => p.lengths && p.clock) ?? parts[0];
+  const manifest = { ...base, pages: {}, questions: [] };
+  for (const part of parts) {
+    if (part.fixtureDir !== parts[0].fixtureDir) throw new Error('manifests must share fixtureDir');
+    Object.assign(manifest.pages, part.pages);
+    manifest.questions.push(...part.questions);
+  }
+  const ids = manifest.questions.map((q) => q.id);
+  if (new Set(ids).size !== ids.length) throw new Error('duplicate question ids across manifests');
   for (const [key, page] of Object.entries(manifest.pages)) {
     const bytes = readFileSync(path.join(REPO, manifest.fixtureDir, page.file));
     if (sha256(bytes) !== page.sha256) throw new Error(`fixture hash mismatch for ${key}: ${page.file}`);
@@ -49,7 +58,7 @@ function loadManifest() {
 
 function parseArgs(argv) {
   const [mode, ...rest] = argv;
-  const opts = { mode, builds: [], lengths: DEFAULT_LENGTHS, questions: null, out: DEFAULT_OUT, repeat: 2 };
+  const opts = { mode, builds: [], prebuilt: [], manifests: [], lengths: DEFAULT_LENGTHS, questions: null, out: DEFAULT_OUT, repeat: 2 };
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i];
     const value = () => {
@@ -61,6 +70,12 @@ function parseArgs(argv) {
       const [label, ref] = value().split('=');
       if (!label || !ref) throw new Error('--build needs label=ref');
       opts.builds.push({ label, ref });
+    } else if (flag === '--prebuilt') {
+      const [label, dir] = value().split('=');
+      if (!label || !dir) throw new Error('--prebuilt needs label=worktree-path');
+      opts.prebuilt.push({ label, dir: path.resolve(dir) });
+    } else if (flag === '--manifest') {
+      opts.manifests.push(path.resolve(value()));
     } else if (flag === '--lengths') opts.lengths = value().split(',');
     else if (flag === '--questions') opts.questions = value().split(',');
     else if (flag === '--out') opts.out = path.resolve(value());
@@ -82,16 +97,22 @@ function git(args, opts = {}) {
   return (execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', ...opts }) ?? '').trim();
 }
 
-function buildTag({ label, ref }, manifest, opts) {
-  const sha = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
-  const wt = `/tmp/pwa-replay-${label}`;
-  if (existsSync(wt)) throw new Error(`${wt} already exists; remove it first`);
-  git(['worktree', 'add', '--detach', wt, sha], { stdio: 'inherit' });
+function buildTag({ label, ref, dir }, manifest, opts) {
+  // A prebuilt tree (--prebuilt) is built by the caller and is neither created nor removed here.
+  const prebuilt = Boolean(dir);
+  const sha = prebuilt ? 'prebuilt' : git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+  const wt = prebuilt ? dir : `/tmp/pwa-replay-${label}`;
+  if (!prebuilt) {
+    if (existsSync(wt)) throw new Error(`${wt} already exists; remove it first`);
+    git(['worktree', 'add', '--detach', wt, sha], { stdio: 'inherit' });
+  }
   const cells = [];
   try {
     const env = { ...process.env };
-    execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: wt, stdio: 'inherit', timeout: 900_000, env });
-    execFileSync('npm', ['run', 'build'], { cwd: wt, stdio: 'inherit', timeout: 600_000, env });
+    if (!prebuilt) {
+      execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: wt, stdio: 'inherit', timeout: 900_000, env });
+      execFileSync('npm', ['run', 'build'], { cwd: wt, stdio: 'inherit', timeout: 600_000, env });
+    }
     const dist = path.join(wt, 'dist');
     const questions = manifest.questions.filter((q) => !opts.questions || opts.questions.includes(q.id));
     mkdirSync(path.join(opts.out, label), { recursive: true });
@@ -103,7 +124,8 @@ function buildTag({ label, ref }, manifest, opts) {
           const child = spawnSync(process.execPath, [
             fileURLToPath(import.meta.url), 'run',
             '--dist', dist, '--label', label, '--sha', sha,
-            '--question', question.id, '--length', length, '--file', file
+            '--question', question.id, '--length', length, '--file', file,
+            ...opts.manifests.flatMap((m) => ['--manifest', m])
           ], { cwd: REPO, encoding: 'utf8', timeout: CELL_TIMEOUT_MS, env: minimalEnv() });
           const ok = child.status === 0 && existsSync(file);
           const record = ok ? JSON.parse(readFileSync(file, 'utf8')) : null;
@@ -113,7 +135,7 @@ function buildTag({ label, ref }, manifest, opts) {
       }
     }
   } finally {
-    git(['worktree', 'remove', '--force', wt], { stdio: 'inherit' });
+    if (!prebuilt) git(['worktree', 'remove', '--force', wt], { stdio: 'inherit' });
   }
   return { label, sha, cells };
 }
@@ -143,11 +165,11 @@ function minimalEnv() {
 }
 
 function runMatrix(opts) {
-  if (opts.builds.length === 0) throw new Error('matrix needs at least one --build label=ref');
-  const manifest = loadManifest();
+  if (opts.builds.length === 0 && opts.prebuilt.length === 0) throw new Error('matrix needs at least one --build or --prebuilt');
+  const manifest = loadManifest(opts.manifests.length ? opts.manifests : undefined);
   mkdirSync(opts.out, { recursive: true });
   const results = [];
-  for (const build of opts.builds) results.push(buildTag(build, manifest, opts));
+  for (const build of [...opts.builds, ...opts.prebuilt]) results.push(buildTag(build, manifest, opts));
   const summary = {
     repo: 'pi-web-agent replay-133',
     lengths: opts.lengths,
@@ -169,7 +191,7 @@ function runMatrix(opts) {
 // ---------------------------------------------------------------- run (one cell, one process)
 
 async function runCell(opts) {
-  const manifest = loadManifest();
+  const manifest = loadManifest(opts.manifests.length ? opts.manifests : undefined);
   const question = manifest.questions.find((q) => q.id === opts.question);
   const length = manifest.lengths[opts.length];
   if (!question) throw new Error(`unknown question ${opts.question}`);
@@ -374,8 +396,8 @@ if (opts.mode === 'matrix') {
 } else if (opts.mode === 'run') {
   await runCell(opts);
 } else if (opts.mode === 'verify') {
-  loadManifest();
-  console.log('fixture hashes match the manifest');
+  loadManifest(opts.manifests.length ? opts.manifests : undefined);
+  console.log('fixture hashes match the manifest(s)');
 } else {
   console.error('usage: passage-replay.mjs matrix|run|verify [flags]');
   process.exitCode = 2;

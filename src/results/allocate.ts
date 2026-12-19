@@ -1,4 +1,4 @@
-import { rankEvidencePassages, type PassageCandidate } from '../orchestration/evidence-passages.js';
+import { isLeadIn, rankEvidencePassages, type PassageCandidate } from '../orchestration/evidence-passages.js';
 import { formatPriorityContext, formatSearchedContext } from '../presentation/research-context.js';
 import { comparePassages, containsPassageTokens } from './duplicate-passages.js';
 import { resolveLengthLimit } from './length.js';
@@ -10,21 +10,51 @@ const MAX_EXCERPTS = 3;
 const MAX_EXCERPT_CHARS = 900;
 const STANDARD_POOL = 10_000;
 type InternalExcerpt = { text: string; anchor?: string; codeBlock?: boolean };
-type MutableSource = Omit<AllocatedSource, 'excerpts' | 'safety'> & { excerpts: InternalExcerpt[]; required: boolean; reader: boolean; candidates: PassageCandidate[]; anchor?: string; sourceSafety?: PreparedSource['sourceSafety'] };
+type LocalCandidate = PassageCandidate & { findingStart?: number };
+type MutableSource = Omit<AllocatedSource, 'excerpts' | 'safety'> & { excerpts: InternalExcerpt[]; required: boolean; reader: boolean; candidates: LocalCandidate[]; anchor?: string; sourceSafety?: PreparedSource['sourceSafety'] };
 type CandidateEntry = { source: MutableSource; candidate: PassageCandidate; sourceOrder: number; candidateOrder: number };
 
 function findingText(text: string) {
   const normalized = text.replace(/\s+/gu, ' ').trim();
   return codePoints(normalized) <= 180 ? normalized : `${clipCodePoints(normalized, 179).trimEnd()}…`;
 }
-function makeSources(sources: PreparedSource[]): MutableSource[] {
-  return sources.map((source) => ({
+function sourceCandidates(source: PreparedSource, findings: ModelFinding[]): LocalCandidate[] {
+  const candidates = source.ranked.length ? source.ranked : rankEvidencePassages(source.readerDocument ?? '', '');
+  if (source.required) return candidates;
+  // A source's finding identifies a short, locally relevant span. When longer
+  // passages score similarly, show the surrounding explanation or example.
+  const spans = findings.filter((finding) => finding.sourceIds.includes(source.id))
+    .map((finding) => coverageText(finding.text).replace(/…$/, '').trim())
+    .filter((span) => codePoints(span) >= 16);
+  if (!spans.length) return candidates;
+  return candidates.map((candidate) => {
+    if (candidate.score <= 0 || isLeadIn(candidate.text)) return candidate;
+    const text = candidate.text.replace(/\s+/gu, ' ');
+    for (const span of spans) {
+      if (text.includes(span)) {
+        const offset = candidate.text.indexOf(span);
+        return { ...candidate, score: candidate.score + 1.5, findingStart: Math.max(0, offset) };
+      }
+      // The summary may start in the previous passage. Only accept an
+      // exact overlap when the candidate opens with most of the summary.
+      const start = span.indexOf(text.slice(0, Math.ceil(span.length / 2)));
+      if (start >= 0 && start < span.length / 2 && text.startsWith(span.slice(start))) {
+        return { ...candidate, findingStart: 0 };
+      }
+    }
+    return candidate;
+  });
+}
+
+function makeSources(input: ResultAllocationInput): MutableSource[] {
+  const findings = selectedFindings(input);
+  return input.sources.map((source) => ({
     id: source.id, title: source.title, url: source.url, ...(source.requestedUrl ? { requestedUrl: source.requestedUrl } : {}), method: source.method,
     excerpts: [], retrievalCut: source.retrievalCut, selectionOmitted: source.selectionOmitted, spaceCut: false,
     ...(source.retrievedAt ? { retrievedAt: source.retrievedAt } : {}), required: source.required, reader: source.reader,
     ...(source.sectionAnchor ? { anchor: source.sectionAnchor } : {}),
     ...(source.sourceSafety ? { sourceSafety: { flaggedParagraphs: [...source.sourceSafety.flaggedParagraphs], agentNotes: [...source.sourceSafety.agentNotes] } } : {}),
-    candidates: source.ranked.length ? source.ranked.map((candidate) => ({ ...candidate })) : rankEvidencePassages(source.readerDocument ?? '', '')
+    candidates: sourceCandidates(source, findings)
   }));
 }
 function passageIsFlagged(source: MutableSource, text: string): boolean {
@@ -41,10 +71,48 @@ function passageMayBeFlagged(source: MutableSource, text: string): boolean {
 function excerptLimit(source: MutableSource) {
   return source.required && source.reader ? Infinity : MAX_EXCERPTS;
 }
-function candidatesFor(source: MutableSource) {
-  return source.candidates.slice()
-    .sort((a, b) => b.score - a.score || a.order - b.order)
-    .slice(0, excerptLimit(source));
+const coverageWords = new Intl.Segmenter('und', { granularity: 'word' });
+
+function isCoverageProse(candidate: PassageCandidate) {
+  if (candidate.codeBlock || isLeadIn(candidate.text)) return false;
+  // A passage can end mid-example, so look for a complete sentence anywhere in it.
+  for (const [sentence] of candidate.text.matchAll(/.*?[.!?。！？।؟։።။॥۔](?=\s|$|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}])/gsu)) {
+    if (/(?:\b[A-Z][a-z]{1,9}\s+){4}/u.test(sentence)) continue;
+    if (Array.from(coverageWords.segment(sentence)).filter(word => word.isWordLike).length >= 6) return true;
+  }
+  return false;
+}
+function candidatesFor(source: MutableSource, room = Infinity) {
+  const ranked = source.candidates.slice().sort((a, b) => b.score - a.score || a.order - b.order);
+  const first = ranked[0];
+  if (room < MAX_EXCERPT_CHARS && first && first.findingStart === undefined && codePoints(first.text) > room) {
+    const fits = ranked.findIndex((candidate) => candidate.findingStart !== undefined && codePoints(candidate.text) <= room);
+    if (fits > 0) ranked.unshift(...ranked.splice(fits, 1));
+  }
+  // In a sub-passage share, a sentence matching several terms in query
+  // order can be more informative than hits scattered throughout a sample.
+  if (ranked.length && room < MAX_EXCERPT_CHARS) {
+    const lead = ranked[0]!;
+    let strongest = lead;
+    for (const candidate of ranked) {
+      if (!isLeadIn(candidate.text) && candidate.orderedMatch === candidate.matchedTerms?.length &&
+          (candidate.orderedMatch ?? 0) > (strongest.orderedMatch ?? 0)) strongest = candidate;
+    }
+    if ((strongest.orderedMatch ?? 0) >= Math.max(3, (lead.orderedMatch ?? 0) + 2)) {
+      ranked.unshift(...ranked.splice(ranked.indexOf(strongest), 1));
+    }
+  }
+  const limit = excerptLimit(source);
+  const picks = ranked.slice(0, limit);
+  if (source.required || ranked.length <= limit) return picks;
+  const last = picks[limit - 1]!;
+  const covered = new Set(picks.slice(0, -1).flatMap((candidate) => candidate.matchedTerms ?? []));
+  const addsTerm = (candidate: PassageCandidate) => candidate.matchedTerms?.some((term) => !covered.has(term));
+  if (!addsTerm(last)) {
+    const extra = ranked.slice(limit).find((candidate) => candidate.score >= last.score - 1 && addsTerm(candidate) && isCoverageProse(candidate));
+    if (extra) picks[limit - 1] = extra;
+  }
+  return picks;
 }
 function excerpts(sources: MutableSource[]) { return sources.flatMap((source) => source.excerpts.map((excerpt) => excerpt.text)); }
 function counted(findings: ModelFinding[], sources: MutableSource[], context: string[]) { return countResultContent(findings.map((finding) => finding.text), excerpts(sources), context); }
@@ -132,7 +200,7 @@ function replaceCoveredShorter(source: MutableSource, all: MutableSource[]) {
 }
 
 function standard(input: ResultAllocationInput): ResultAllocation {
-  const sources = makeSources(input.sources); let pool = STANDARD_POOL;
+  const sources = makeSources(input); let pool = STANDARD_POOL;
   for (let index = 0; index < sources.length; index++) {
     const source = sources[index]!; const document = input.sources[index]!.readerDocument;
     // Preserve reader bytes, including fence whitespace and paragraph order, in one lossless emitted text.
@@ -186,7 +254,7 @@ function standard(input: ResultAllocationInput): ResultAllocation {
 }
 
 function bounded(input: ResultAllocationInput, limit: number): ResultAllocation {
-  const sources = makeSources(input.sources); const priority = formatPriorityContext(input.context, Math.floor(limit * .15));
+  const sources = makeSources(input); const priority = formatPriorityContext(input.context, Math.floor(limit * .15));
   const reserved: ModelFinding[] = [];
   const candidates = selectedFindings(input);
   for (const finding of candidates) if (countResultContent([...reserved, finding].map((item) => item.text), [], []) <= Math.floor(limit * .20)) reserved.push(finding);
@@ -217,13 +285,17 @@ function bounded(input: ResultAllocationInput, limit: number): ResultAllocation 
       break;
     }
     let allotted = 0;
-    for (const candidate of candidatesFor(source)) {
+    for (const candidate of candidatesFor(source, share - sourceSeparator)) {
       if (source.excerpts.length >= MAX_EXCERPTS) break;
       if (emitCoverage(source, candidate, sources)) continue;
       const original = clipCodePoints(candidate.text, MAX_EXCERPT_CHARS);
       const before = counted(reserved, sources, priority);
       const separator = countResultContent(reserved.map((finding) => finding.text), [...excerpts(sources), 'X'], priority) - before - 1;
-      const text = clipCodePoints(original, Math.max(0, Math.min(share - allotted - separator, limit - before - separator)));
+      const room = Math.max(0, Math.min(share - allotted - separator, limit - before - separator));
+      const focusStart = candidate.findingStart || candidate.focusStart;
+      const focused = !candidate.codeBlock && focusStart && codePoints(original) > room && !source.sourceSafety?.flaggedParagraphs.length
+        ? original.slice(focusStart).trimStart() : original;
+      const text = clipCodePoints(focused, room);
       if (!text) { source.spaceCut = true; break; }
       append(source, candidate, text); replaceCoveredShorter(source, sources);
       // Charge this source's admission before replacement frees another

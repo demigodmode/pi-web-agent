@@ -1,0 +1,82 @@
+{
+  "id": "h4-django-queryset-exists-ja",
+  "prompt": "Django の QuerySet が空かどうかを効率よく調べるには？",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T04:01:37.475Z",
+  "rawRows": [
+    {
+      "title": "QuerySet API リファレンス | Django ドキュメント",
+      "url": "https://docs.djangoproject.com/ja/6.1/ref/models/querysets/",
+      "snippet": "メモ: 1つ以上の結果が存在するかどうかを判定したいだけなら、これは使わないでください。 exists () を使った方が効率的です。 非同期イテレーション. QuerySet は async for を使ってイテレートすることもできます:"
+    },
+    {
+      "title": "Checking for Empty QuerySet in Django - GeeksforGeeks",
+      "url": "https://www.geeksforgeeks.org/python/checking-for-empty-queryset-in-django/",
+      "snippet": "Checking for an empty QuerySet in Django is a simple yet crucial part of developing applications that interact with databases. By using methods like exists (), len (), or iterating through the QuerySet, we can easily handle empty results and provide meaningful feedback to users."
+    },
+    {
+      "title": "Checking for empty queryset in Django - Stack Overflow",
+      "url": "https://stackoverflow.com/questions/1387727/checking-for-empty-queryset-in-django",
+      "snippet": "What is the recommended idiom for checking whether a query returned any results? Example: orgs = Organisation.objects.filter(name__iexact = 'Fjuk inc') # If any results # Do this with the resu..."
+    },
+    {
+      "title": "django queryset - QuerySetは空？Djangoでの華麗なデータ存在チェック術",
+      "url": "https://iifx.dev/ja/articles/5226317/querysetは空-djangoでの華麗なデータ存在チェック術",
+      "snippet": "さあ、みんな、手をつないで! これから一緒に「Django QuerySet 空っぽチェック」という、時には冷や汗もの、時にはホッとする、そんなスリリングな冒険に出かけるぞ!君が持っている地図にはこう書かれているね。これはまるで、「あの物置の奥に、何かあるかもしれない…」って言われてる ..."
+    },
+    {
+      "title": "[Django] QuerySetメソッド完全ガイド #Python - Qiita",
+      "url": "https://qiita.com/sotaheavymetal21/items/7aed1693e10e5ec065e3",
+      "snippet": "はじめに Djangoフレームワークを使用している際、データベース操作の中心となるのがQuerySetです。 QuerySetは、データベースからデータを取得し、加工、操作するための強力なツールです。 本記事では、QuerySetに用意されている多種多様なメソッドを詳しく..."
+    },
+    {
+      "title": "データベースアクセスの最適化 | Django ドキュメント",
+      "url": "https://docs.djangoproject.com/ja/6.1/topics/db/optimization/",
+      "snippet": "データベースアクセスの最適化 ¶ Djangoのデータベース層は、開発者がデータベースを最大限活用できるように、さまざまな方法を提供しています。このドキュメントでは、データベースアクセスを最適化する際にとるべき手順を、大まかにいくつかの見出しとしてまとめています。それぞれの ..."
+    },
+    {
+      "title": "【サンプルコード付き】Django モデル オブジェクトの取得方法-応用編-",
+      "url": "https://note.com/saito_pythonista/n/n46d909f427c1",
+      "snippet": "今回の記事は先回の基礎編の続きです。少しマニアックな内容も解説するので、モデルよりデータを取り出す（オブジェクト取得）方法について理解が不十分と感じる方は、まずは基礎編をご参照ください。 1. よく使うクエリセットメソッド 先回の基礎編ではクエリセット について、all ..."
+    },
+    {
+      "title": "djangoでDBのレコードをオブジェクトとして取得する仕組みを見ながら存在判定する(初心者向け) - Qiita",
+      "url": "https://qiita.com/gapao/items/2c49ffad2d5bb6d0749d",
+      "snippet": "約1年ぶりの投稿です。去年はdockerでdjangoの環境構築をする記事を書きました。 今年は新卒で入社しまして、djangoでquerysetsの操作はかなり頻繁にすることが多かったので、よくあるDBのテーブルに、あるレコードがあるかないかの存在判定を仕組みを見ながら、..."
+    },
+    {
+      "title": "オブジェクトが Django に存在するかどうかを確認する | Delft スタック",
+      "url": "https://www.delftstack.com/ja/howto/django/django-check-if-object-exists/",
+      "snippet": "HOWTO · Django オブジェクトが Django に存在するかどうかを確認する この一般的な問題の説明では、オブジェクトがモデルに存在するかどうかを確認する方法を確認し、例外を処理してユーザーに便利なエラーを表示する方法も学びます。"
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "h4-a",
+      "captured": true,
+      "title": "QuerySet API リファレンス | Django ドキュメント",
+      "url": "https://docs.djangoproject.com/ja/6.1/ref/models/querysets/",
+      "snippet": "メモ: 1つ以上の結果が存在するかどうかを判定したいだけなら、これは使わないでください。 exists () を使った方が効率的です。 非同期イテレーション. QuerySet は async for を使ってイテレートすることもできます:",
+      "pageUrl": "https://docs.djangoproject.com/ja/6.1/ref/models/querysets/"
+    },
+    {
+      "page": "h4-b",
+      "captured": true,
+      "title": "[Django] QuerySetメソッド完全ガイド #Python - Qiita",
+      "url": "https://qiita.com/sotaheavymetal21/items/7aed1693e10e5ec065e3",
+      "snippet": "はじめに Djangoフレームワークを使用している際、データベース操作の中心となるのがQuerySetです。 QuerySetは、データベースからデータを取得し、加工、操作するための強力なツールです。 本記事では、QuerySetに用意されている多種多様なメソッドを詳しく...",
+      "pageUrl": "https://qiita.com/sotaheavymetal21/items/7aed1693e10e5ec065e3"
+    }
+  ],
+  "notListedPages": [],
+  "droppedUrls": [
+    "https://www.geeksforgeeks.org/python/checking-for-empty-queryset-in-django/",
+    "https://stackoverflow.com/questions/1387727/checking-for-empty-queryset-in-django",
+    "https://iifx.dev/ja/articles/5226317/querysetは空-djangoでの華麗なデータ存在チェック術",
+    "https://docs.djangoproject.com/ja/6.1/topics/db/optimization/",
+    "https://note.com/saito_pythonista/n/n46d909f427c1",
+    "https://qiita.com/gapao/items/2c49ffad2d5bb6d0749d",
+    "https://www.delftstack.com/ja/howto/django/django-check-if-object-exists/"
+  ]
+}

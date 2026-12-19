@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "about": "Held-out questions for the #133 replay. Questions, evidence and needles were written before any search. Search rows are live DuckDuckGo results; only rows that match a captured page are replayed (others are dropped and counted). Pages are plain HTTP GETs saved under heldout/.",
+  "fixtureDir": "tests/fixtures/passage-ranking",
+  "questions": [
+    {
+      "id": "h1-playwright-install",
+      "prompt": "How do I install the Playwright browser binaries for Node?",
+      "language": "en",
+      "kind": "docs setup",
+      "evidence": "Run npx playwright install to download the browsers",
+      "needles": [
+        "npx playwright install"
+      ],
+      "pages": [
+        "h1-a",
+        "h1-b"
+      ],
+      "searchFixture": {
+        "file": "heldout/search/h1-playwright-install.json",
+        "sha256": "ee51d7fe8070b2e79ec925ed776e988b6fa7bd29565ee71c6e98c1e0bf6d8715"
+      }
+    },
+    {
+      "id": "h2-node-readfile-no-encoding",
+      "prompt": "What does Node fs.readFile return when no encoding is given?",
+      "language": "en",
+      "kind": "API behavior",
+      "evidence": "Without an encoding option the result is a Buffer, not a string",
+      "needles": [
+        "Otherwise it returns a buffer"
+      ],
+      "pages": [
+        "h2-a",
+        "h2-b"
+      ],
+      "searchFixture": {
+        "file": "heldout/search/h2-node-readfile-no-encoding.json",
+        "sha256": "e8082e168e6d63c9ef01199d6c3901345df02e994955ae04c61541160d193a38"
+      }
+    },
+    {
+      "id": "h3-settimeout-large-delay",
+      "prompt": "Why does setTimeout fire immediately when the delay is very large?",
+      "language": "en",
+      "kind": "forum or issue thread",
+      "evidence": "Delays above 2147483647 ms overflow the 32-bit timer and run after about 1 ms",
+      "needles": [
+        "2147483647"
+      ],
+      "pages": [
+        "h3-a",
+        "h3-b"
+      ],
+      "searchFixture": {
+        "file": "heldout/search/h3-settimeout-large-delay.json",
+        "sha256": "4890596c5b0b330049ccade7c4d4b94db5cefdfd59b4776a197d814f9b767cb0"
+      }
+    },
+    {
+      "id": "h4-django-queryset-exists-ja",
+      "prompt": "Django の QuerySet が空かどうかを効率よく調べるには？",
+      "language": "ja",
+      "kind": "non-English docs",
+      "evidence": "Use QuerySet.exists(), which returns True or False without loading all rows",
+      "needles": [
+        "exists()"
+      ],
+      "pages": [
+        "h4-a",
+        "h4-b"
+      ],
+      "searchFixture": {
+        "file": "heldout/search/h4-django-queryset-exists-ja.json",
+        "sha256": "3031f94a918c0d9277af9b09870e2b9d4a4d54275256b6a2d3b7e7c003a629f3"
+      }
+    }
+  ],
+  "pages": {
+    "h1-a": {
+      "file": "heldout/h1-a.html",
+      "sha256": "ed2d943b8b343b95999c003b8e15086df25a425057c030a81582c237c4aa3387",
+      "url": "https://playwright.dev/docs/intro",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "Installation | Playwright - Node.js",
+        "snippet": "See the detailed guide on UI Mode for watch filters, step details and trace integration. Updating Playwright Update Playwright and download new browser binaries and their dependencies:"
+      }
+    },
+    "h1-b": {
+      "file": "heldout/h1-b.html",
+      "sha256": "bfab05997f2e13b5203ac862bf66f75caae20cb0d0d9560ef7f20113a2719cfe",
+      "url": "https://learn.microsoft.com/en-us/microsoft-edge/playwright/",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html"
+      },
+      "search": {
+        "title": "Use Playwright to automate and test in Microsoft Edge",
+        "snippet": "The Playwright library provides cross-browser automation through a single API. Playwright is a Node.js library to automate Chromium, Firefox, and WebKit with a single API. Playwright is built to enable cross-browser web automation that is evergreen, capable, reliable, and fast. Because Microsoft Edge is built on the open-source Chromium web platform, Playwright is also able to automate ..."
+      }
+    },
+    "h2-a": {
+      "file": "heldout/h2-a.html",
+      "sha256": "a8bb9f2fd95f6a8a5c52dacea6be6a6a83e343913fd6349d1833628a0e26ad41",
+      "url": "https://nodejs.org/learn/manipulating-files/reading-files-with-nodejs",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "Reading files with Node.js",
+        "snippet": "Reading files with Node.js The simplest way to read a file in Node.js is to use the fs.readFile () method, passing it the file path, encoding and a callback function that will be called with the file data (and the error):"
+      }
+    },
+    "h2-b": {
+      "file": "heldout/h2-b.html",
+      "sha256": "8b118438381a251eea16e11bb31e74aaf08254790f562130201d4068bf5df37f",
+      "url": "https://bun.com/reference/node/fs/readFile",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "Node fs.readFile function | API Reference | Bun",
+        "snippet": "The fs.readFile () function buffers the entire file. To minimize memory costs, when possible prefer streaming via fs.createReadStream (). Aborting an ongoing request does not abort individual operating system requests but rather the internal buffering fs.readFile performs. An example using the buffer option with a pre-allocated buffer:"
+      }
+    },
+    "h3-a": {
+      "file": "heldout/h3-a.html",
+      "sha256": "3be8b260c37faeca7cad6277b71445250bd69701a8684eee0c1dc93f45276ba9",
+      "url": "https://dev.to/capscode/very-large-delay-value-in-settimeout-51m8",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "Very Large Delay Value In setTimeout - DEV Community",
+        "snippet": "Browsers including Internet Explorer, Chrome, Safari, and Firefox store the delay as a 32-bit signed integer internally. This causes an integer overflow when using delays larger than 2,147,483,647 ms (about 24.8 days), resulting in the timeout being executed immediately."
+      }
+    },
+    "h3-b": {
+      "file": "heldout/h3-b.html",
+      "sha256": "f17175f74dd1bf49530077c6918452256d1c8c49a9a361c82fc662c3401f871d",
+      "url": "https://bytefork.tools/blog/settimeout-32-bit-overflow-fires-immediately/",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "setTimeout delays over 24.8 days fire immediately — Bytefork",
+        "snippet": "setTimeout stores its delay in a signed 32-bit integer. Anything over 2147483647 ms overflows, and your \"run this in 30 days\" timer runs right now — or at some arbitrary wrong time."
+      }
+    },
+    "h4-a": {
+      "file": "heldout/h4-a.html",
+      "sha256": "cb6142ff9c44eccbd7995083baa5cc63c016d2907cabeb46d13e069a056b1e07",
+      "url": "https://docs.djangoproject.com/ja/6.1/ref/models/querysets/",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "QuerySet API リファレンス | Django ドキュメント",
+        "snippet": "メモ: 1つ以上の結果が存在するかどうかを判定したいだけなら、これは使わないでください。 exists () を使った方が効率的です。 非同期イテレーション. QuerySet は async for を使ってイテレートすることもできます:"
+      }
+    },
+    "h4-b": {
+      "file": "heldout/h4-b.html",
+      "sha256": "3b900b15096f115b0f862c7fe675b62f1d245311e3807f6ab8b1ad098b54344a",
+      "url": "https://qiita.com/sotaheavymetal21/items/7aed1693e10e5ec065e3",
+      "format": "html",
+      "reader": "http",
+      "served": {
+        "contentType": "text/html; charset=utf-8"
+      },
+      "search": {
+        "title": "[Django] QuerySetメソッド完全ガイド #Python - Qiita",
+        "snippet": "はじめに Djangoフレームワークを使用している際、データベース操作の中心となるのがQuerySetです。 QuerySetは、データベースからデータを取得し、加工、操作するための強力なツールです。 本記事では、QuerySetに用意されている多種多様なメソッドを詳しく..."
+      }
+    }
+  }
+}

@@ -31,3 +31,21 @@ export function matchingTerms(text: string, mode: keyof typeof spacedWords): str
     return mode === 'query' ? words.filter((word) => Array.from(word.toLowerCase()).length >= 3) : words;
   });
 }
+
+export const QUERY_SYMBOL_BONUS = 0.5;
+
+export function isQueryProperName(token: string): boolean {
+  return /^\p{Lu}/u.test(token) && Array.from(token).length >= 3;
+}
+
+export function querySymbols(query: string): Set<string> {
+  // A call or mixed-case identifier written in the query is more specific
+  // than a topic word in a heading. Count it in the body where it is explained.
+  const symbols = new Set<string>();
+  for (const match of query.replace(/https?:\/\/\S+/giu, ' ').matchAll(/\b([A-Za-z_]\w*)\b(\()?/gu)) {
+    const name = match[1]!;
+    if (isQueryProperName(name)) continue;
+    if (match[2] || /[a-z][A-Z]/u.test(name)) symbols.add(name.toLowerCase());
+  }
+  return symbols;
+}

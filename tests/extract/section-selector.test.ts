@@ -1,7 +1,58 @@
 import { describe, expect, it } from 'vitest';
+import { querySymbols } from '../../src/extract/matching-terms.js';
 import { selectRelevantContent, selectRelevantExcerpt } from '../../src/extract/section-selector.js';
 
 describe('section selection', () => {
+  it('excludes proper names from the shared query symbols', () => {
+    expect([...querySymbols('GitHub Actions with JavaScript readCache and parse()')]).toEqual(['readcache', 'parse']);
+  });
+
+  it.each(['GitHub', 'readCache()'])('prefers two distinct matches over a mention of %s', (name) => {
+    const source = `<article><h2>Install</h2><p>Install ${name} from the website. ${name} signs you in.</p>
+      <h2>Caching</h2><p>Cache keys are built from the lockfile hash. Restore them before install.</p></article>`;
+    const result = selectRelevantContent({ source, format: 'html', query: `${name} Actions cache keys`, maxLength: 100 });
+    expect(result.text).toContain('lockfile hash');
+  });
+
+  it('keeps the symbol bonus below two ordinary matches when both sections mention the topic', () => {
+    const source = '<h2>Setup</h2><p>The client calls readCache() during installation.</p>' +
+      '<h2>Storage</h2><p>The client derives cache keys from the lockfile hash before installation.</p>';
+    const result = selectRelevantContent({ source, format: 'html', query: 'client readCache() cache keys', maxLength: 95 });
+    expect(result.text).toContain('lockfile hash');
+  });
+
+  function streamingSelection(query: string) {
+    const source = '<article><h2>Options</h2><dl><dt><code>parse</code></dt><dd>Parses input.</dd></dl>' +
+      '<h2>Streaming</h2><p>Streams are read in chunks. Pass a Readable to parse() to stream data through the parser without buffering all of it in memory.</p></article>';
+    return selectRelevantContent({ source, format: 'html', query, maxLength: 120 }).text;
+  }
+
+  // TODO: a dt stub named after the asked function still beats the body that explains it.
+  // Flattening the symbol heading weight fixes this but loses the reduce TypeError at 8k.
+  it.fails('prefers the explanation when asked what parse() does with streams', () => {
+    expect(streamingSelection('what does parse() do with streams')).toContain('to stream data through the parser');
+  });
+
+  it('prefers a streaming explanation over a short definition stub', () => {
+    expect(streamingSelection('stream data with parse()')).toContain('to stream data through the parser');
+  });
+
+  it('keeps the named parameter and nearby constraints together, with their labels', () => {
+    const source = `<article><h2 id="usage">Buffer usage</h2><p>${'Buffer usage example. '.repeat(100)}</p>
+      <h2 id="options">Options</h2><dl><dt><code>bufferSize</code></dt><dd><p>Sets the read buffer capacity.</p></dd></dl>
+      <h2 id="errors">Errors</h2><p>A negative capacity raises RangeError.</p></article>`;
+    const result = selectRelevantContent({ source, format: 'html', query: 'buffer usage with bufferSize', maxLength: 200 });
+    expect(result.text).toContain('bufferSize Sets the read buffer capacity. Errors A negative capacity raises RangeError.');
+    expect(result.anchor).toBeUndefined();
+  });
+
+  it('retains text directly inside a definition that also contains a paragraph', () => {
+    const source = '<dl><dt><code>batchSize</code></dt><dd>Measured in bytes. <p>Defaults to 512.</p></dd></dl>';
+    const result = selectRelevantContent({ source, format: 'html', query: 'batchSize' });
+    expect(result.text).toContain('Measured in bytes.');
+    expect(result.text).toContain('Defaults to 512.');
+  });
+
   it('selects a late HTML heading and keeps its anchor', () => {
     const result = selectRelevantContent({
       source: `<article><h2>Introduction</h2><p>${'Generic information. '.repeat(300)}</p>
