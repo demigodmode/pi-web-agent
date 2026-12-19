@@ -30,9 +30,12 @@ export function createResearchWorkflow({
   fetchPage,
   headlessFetch,
   repoCache,
-  researchRepo
+  researchRepo,
+  allowLocalPdf
 }: {
   backendConfig?: BackendConfig;
+  /** Session grant for local PDF paths the user typed (local-pdf-grant.ts). Default: none allowed. */
+  allowLocalPdf?: (url: string) => boolean;
   search?: (input: SearchInput) => Promise<WebSearchResponse>;
   fetchPage?: (input: ResearchFetchInput) => Promise<WebFetchResponse>;
   headlessFetch?: (input: ResearchFetchInput) => Promise<WebFetchHeadlessResponse>;
@@ -51,7 +54,8 @@ export function createResearchWorkflow({
     worker,
     fetchDirect: resolvedFetchPage,
     headlessFetch: resolvedHeadlessFetch,
-    researchRepo: researchRepo ?? backends?.researchRepo
+    researchRepo: researchRepo ?? backends?.researchRepo,
+    ...(allowLocalPdf ? { allowLocalPdf } : {})
   });
   let closing: Promise<void> | undefined;
   return Object.assign(orchestrator, {

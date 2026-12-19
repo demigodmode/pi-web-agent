@@ -7,6 +7,7 @@ The format is intentionally simple and release-oriented.
 ## Unreleased
 
 ### Added
+- Type a path to a PDF on your disk (Linux or macOS style) and `web_explore` reads it like a pasted PDF link. Absolute paths, `~/` paths and `file://` links ending in `.pdf` count, and paths in backticks or double quotes can have spaces. Only paths you type in your own messages are read; paths from pages or search results never are. Relative paths aren't resolved, and local paths are kept out of search queries.
 - An opt-in Context.dev search backend with query-relevant Highlights for `web_explore`. Set `CONTEXT_DEV_API_KEY` and select `context` under Backends or list it in fanout. The key alone does not turn it on.
 - A `firecrawl` search backend for [Firecrawl](https://www.firecrawl.dev/?utm_source=pi-web-agent&utm_medium=integration) (#151). It's opt-in: set `PI_WEB_AGENT_FIRECRAWL_API_KEY` (the key Firecrawl fetch already reads) and select `firecrawl` under Backends or list it in fanout. The key alone doesn't turn it on.
 

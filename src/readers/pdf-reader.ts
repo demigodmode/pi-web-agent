@@ -12,7 +12,7 @@ type PdfReaderDeps = {
   extractPdfText?: (bytes: Uint8Array) => Promise<{ text: string; title?: string }>;
 };
 
-async function defaultExtract(bytes: Uint8Array): Promise<{ text: string; title?: string }> {
+export async function defaultExtract(bytes: Uint8Array): Promise<{ text: string; title?: string }> {
   const pdf = await getDocumentProxy(bytes);
   const [{ text }, meta] = await Promise.all([
     extractText(pdf, { mergePages: true }),
@@ -25,7 +25,8 @@ async function defaultExtract(bytes: Uint8Array): Promise<{ text: string; title?
 
 function isPdfUrl(url: string): boolean {
   try {
-    return new URL(url).pathname.toLowerCase().endsWith('.pdf');
+    const parsed = new URL(url);
+    return parsed.protocol !== 'file:' && parsed.pathname.toLowerCase().endsWith('.pdf');
   } catch {
     return false;
   }
@@ -38,6 +39,32 @@ function filenameFromUrl(url: string): string {
   } catch {
     return 'PDF';
   }
+}
+
+/** Turns the bytes of a PDF into a normal WebFetchResponse. Shared by remote and local-file reads. */
+export async function pdfResponseFromBytes(url: string, bytes: Uint8Array, extractPdfText: PdfReaderDeps['extractPdfText'] = defaultExtract): Promise<WebFetchResponse> {
+  const extracted = await extractPdfText(bytes);
+  const text = extracted.text.trim();
+  if (text.length === 0) {
+    return {
+      status: 'unsupported',
+      url,
+      metadata: { method: 'pdf', cacheHit: false, contentType: 'application/pdf' },
+      error: { code: 'PDF_NO_TEXT', message: 'This looks like a scanned PDF with no extractable text.' }
+    };
+  }
+
+  return {
+    status: 'ok',
+    url,
+    content: { title: extracted.title ?? filenameFromUrl(url), text: text.slice(0, READER_TEXT_CAP), sourceSafety: { flaggedParagraphs: detectAgentDirectedParagraphs(text, 'text'), agentNotes: [] } },
+    metadata: {
+      method: 'pdf', cacheHit: false, contentType: 'application/pdf',
+      retrievalCut: text.length > READER_TEXT_CAP,
+      selectionOmitted: false,
+      truncated: text.length >= READER_TEXT_CAP
+    }
+  };
 }
 
 export function createPdfReader({ fetchImpl = fetch, extractPdfText = defaultExtract }: PdfReaderDeps = {}): SpecialContentReader {
@@ -58,30 +85,7 @@ export function createPdfReader({ fetchImpl = fetch, extractPdfText = defaultExt
             error: { code: 'PDF_READ_FAILED', message: `Fetching the PDF failed.` }
           };
         }
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        const extracted = await extractPdfText(bytes);
-        const text = extracted.text.trim();
-
-        if (text.length === 0) {
-          return {
-            status: 'unsupported',
-            url,
-            metadata: { method: 'pdf', cacheHit: false, contentType: 'application/pdf' },
-            error: { code: 'PDF_NO_TEXT', message: 'This looks like a scanned PDF with no extractable text.' }
-          };
-        }
-
-        return {
-          status: 'ok',
-          url,
-          content: { title: extracted.title ?? filenameFromUrl(url), text: text.slice(0, READER_TEXT_CAP), sourceSafety: { flaggedParagraphs: detectAgentDirectedParagraphs(text, 'text'), agentNotes: [] } },
-          metadata: {
-            method: 'pdf', cacheHit: false, contentType: 'application/pdf',
-            retrievalCut: text.length > READER_TEXT_CAP,
-            selectionOmitted: false,
-            truncated: text.length >= READER_TEXT_CAP
-          }
-        };
+        return await pdfResponseFromBytes(url, new Uint8Array(await response.arrayBuffer()), extractPdfText);
       } catch (err) {
         if (err instanceof RefusedUrlError) {
           return { status: 'error', url, metadata: { method: 'pdf', cacheHit: false }, error: err.refusal };

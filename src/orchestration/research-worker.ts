@@ -10,6 +10,7 @@ import { readerEvidence } from './reader-evidence.js';
 import { isBotCheckContent } from '../extract/bot-check.js';
 import type { ResearchRunBudget } from './run-budget.js';
 import type { ResearchProgress } from './progress.js';
+import { stripLocalPdfReferences } from './local-pdf-links.js';
 import type { PresentationStatsCollector } from './presentation-stats.js';
 import type {
   ResearchEvidence,
@@ -141,14 +142,19 @@ export function createResearchWorker({
       if (budget && !budget.claimSearch()) {
         return { searchQueries: [], evidence, gaps, lowValueOutcomes, exhaustedBudget: true };
       }
-      presentationStats?.recordSearch(query);
-      emit('search', 'started', query);
+      // A pasted local path never leaves the machine: it is removed from every outbound search query.
+      const outboundQuery = stripLocalPdfReferences(query);
+      if (!outboundQuery) {
+        return { searchQueries: [], evidence, gaps, lowValueOutcomes, exhaustedBudget: false };
+      }
+      presentationStats?.recordSearch(outboundQuery);
+      emit('search', 'started', outboundQuery);
       let searchResult: WebSearchResponse;
       try {
-        const searchWork = search({ query, signal: activeSignal });
+        const searchWork = search({ query: outboundQuery, signal: activeSignal });
         searchResult = budget ? await budget.wait(searchWork) : await searchWork;
       } finally {
-        emit('search', 'settled', query);
+        emit('search', 'settled', outboundQuery);
       }
       throwIfAborted(activeSignal);
       const searchCoveragePartial = searchResult.metadata.coverage?.partial === true;
