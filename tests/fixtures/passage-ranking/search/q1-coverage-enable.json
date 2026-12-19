@@ -1,0 +1,88 @@
+{
+  "id": "q1-coverage-enable",
+  "prompt": "How do I enable coverage in Vitest with the default provider?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T02:43:29.408Z",
+  "rawRows": [
+    {
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://vitest.dev/guide/coverage.html",
+      "snippet": "Coverage Vitest supports Native code coverage via v8 and instrumented code coverage via istanbul. Coverage Providers Both v8 and istanbul support are optional. By default, v8 will be used. You can select the coverage tool by setting test.coverage.provider to v8 or istanbul:"
+    },
+    {
+      "title": "coverage | Config | Vitest",
+      "url": "https://vitest.dev/config/coverage",
+      "snippet": "Next generation testing framework powered by Vite coverage.provider Type: 'v8' | 'istanbul' | 'custom' Default: 'v8' CLI: --coverage.provider=<provider> Use provider to select the tool for coverage collection. coverage.enabled Type: boolean Default: false Available for providers: 'v8' | 'istanbul' CLI: --coverage.enabled, --coverage.enabled=false Enables coverage collection. Can be overridden ..."
+    },
+    {
+      "title": "Vitest Enable Coverage - Example & Syntax",
+      "url": "https://devsheets.io/sheets/vitest/enable-coverage",
+      "snippet": "📌 Without coverage.include only files your tests import are reported ⚡ v8 is faster and matches istanbul accuracy since Vitest 3.2 ⚠️ v5 matches include/exclude relative to the root; recheck globs 🟢 Vitest offers to install the provider package on the first run coveragev8istanbul Continue with Vitest"
+    },
+    {
+      "title": "Vitest Coverage 2026: v8 vs Istanbul, Thresholds & Reporters",
+      "url": "https://qaskills.sh/blog/vitest-coverage-v8-istanbul-guide-2026",
+      "snippet": "The coverage providers ship as optional packages to keep the base install small: run pnpm add -D @vitest/coverage-v8 for the default provider or pnpm add -D @vitest/coverage-istanbul for istanbul."
+    },
+    {
+      "title": "Coverage | Vitest 2 Docs - getbook.com",
+      "url": "https://www.getbook.com/en/book/vitest-2/guide/coverage",
+      "snippet": "Coverage Vitest supports Native code coverage via v8 and instrumented code coverage via istanbul. Coverage Providers Both v8 and istanbul support are optional. By default, v8 will be used. You can select the coverage tool by setting test.coverage.provider to v8 or istanbul:"
+    },
+    {
+      "title": "Coverage | Guide | Vitest v1.6",
+      "url": "https://v1.vitest.dev/guide/coverage",
+      "snippet": "Coverage Vitest supports Native code coverage via v8 and instrumented code coverage via istanbul. Coverage Providers TIP Since Vitest v0.22. Both v8 and istanbul support are optional. By default, v8 will be used. You can select the coverage tool by setting test.coverage.provider to v8 or istanbul:"
+    },
+    {
+      "title": "vitest/docs/guide/coverage.md at main · vitest-dev/vitest",
+      "url": "https://github.com/vitest-dev/vitest/blob/main/docs/guide/coverage.md",
+      "snippet": "Since v3.2.0 Vitest has used AST based coverage remapping for V8 coverage, which produces identical coverage reports to Istanbul. This allows users to have the speed of V8 coverage with accuracy of Istanbul coverage. ::: By default Vitest uses 'v8' coverage provider."
+    },
+    {
+      "title": "Coverage - Guides | Vitest 3 Docs - getbook.com",
+      "url": "https://www.getbook.com/en/book/vitest-3/guide/coverage",
+      "snippet": "Coverage Vitest supports Native code coverage via v8 and instrumented code coverage via istanbul. Coverage Providers Both v8 and istanbul support are optional. By default, v8 will be used. You can select the coverage tool by setting test.coverage.provider to v8 or istanbul:"
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "coverageGuide",
+      "captured": true,
+      "title": "Coverage | Guide | Vitest",
+      "url": "https://vitest.dev/guide/coverage.html",
+      "snippet": "Coverage Vitest supports Native code coverage via v8 and instrumented code coverage via istanbul. Coverage Providers Both v8 and istanbul support are optional. By default, v8 will be used. You can select the coverage tool by setting test.coverage.provider to v8 or istanbul:",
+      "pageUrl": "https://vitest.dev/guide/coverage"
+    },
+    {
+      "page": "discussion3916",
+      "captured": false,
+      "title": "Display coverage from a subdir with Vitest UI",
+      "url": "https://github.com/vitest-dev/vitest/discussions/3916",
+      "snippet": "",
+      "pageUrl": "https://github.com/vitest-dev/vitest/discussions/3916"
+    },
+    {
+      "page": "issue4150",
+      "captured": false,
+      "title": "Custom coverage reporters support",
+      "url": "https://github.com/vitest-dev/vitest/issues/4150",
+      "snippet": "",
+      "pageUrl": "https://github.com/vitest-dev/vitest/issues/4150"
+    }
+  ],
+  "notListedPages": [
+    "discussion3916",
+    "issue4150"
+  ],
+  "droppedUrls": [
+    "https://vitest.dev/config/coverage",
+    "https://devsheets.io/sheets/vitest/enable-coverage",
+    "https://qaskills.sh/blog/vitest-coverage-v8-istanbul-guide-2026",
+    "https://www.getbook.com/en/book/vitest-2/guide/coverage",
+    "https://v1.vitest.dev/guide/coverage",
+    "https://github.com/vitest-dev/vitest/blob/main/docs/guide/coverage.md",
+    "https://www.getbook.com/en/book/vitest-3/guide/coverage"
+  ]
+}
