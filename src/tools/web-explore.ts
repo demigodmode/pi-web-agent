@@ -253,9 +253,10 @@ function moreAvailable(page: StoredPage, additionalSeen = 0) {
     [page.requested, page.url].every(url => redactUrlForDisplay(url) === url);
 }
 
-function singularTerm(word: string) {
+function findStem(word: string) {
   if (word.length <= 3 || word.endsWith('ss')) return word;
-  return word.replace(/(ch|sh|ss|x|z)es$|s$/, '$1');
+  const singular = word.replace(/(ch|sh|ss|x|z)es$|s$/, '$1');
+  return singular.replace(/^(.{4,}?)(?:ing|ed|e)$/u, '$1');
 }
 
 function continuationResponse(more: More, query: string, state: ExploreResult['continuation'], results: ResultsConfig, model: ModelContext | undefined, durationMs: number) {
@@ -263,19 +264,27 @@ function continuationResponse(more: More, query: string, state: ExploreResult['c
   const empty = (message: string) => toPublicResponse({ status: 'ok', sources: [], findings: [], continuationNotice: message, durationMs });
   if (!page || !state?.store?.current(page)) return empty('That page is not stored in this session. Call again without `more` to read it.');
   const words = more.find?.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
-  const terms = [...new Set(words.filter(word => !QUESTION_WORDS.has(word)).map(singularTerm))];
+  const terms = [...new Set(words.filter(word => !QUESTION_WORDS.has(word)).map(findStem))];
   const queryTerms = terms.length ? [...new Set(query.replace(/https?:\/\/\S+/gi, '').toLowerCase().match(/\S+/g))] : [];
   const ranked = page.passages.map((p, index) => {
     const text = p.text.toLowerCase();
-    const normalized = terms.length ? text.replace(/[\p{L}\p{N}_]+/gu, singularTerm) : '';
+    const normalized = terms.length ? text.replace(/[\p{L}\p{N}_]+/gu, findStem) : '';
     const matches = terms.filter(term => normalized.includes(term));
     return { ...p, index, seen: page.seen.has(index), matches,
       queryScore: queryTerms.filter(term => text.includes(term)).length };
   });
-  const distinctive = terms.filter(term => ranked.filter(p => p.matches.includes(term)).length <= ranked.length / 2);
-  const required = distinctive.length ? distinctive : terms;
-  const candidates = ranked.filter(p => required.length ? required.every(term => p.matches.includes(term)) : !p.seen)
-    .sort((a, b) => Number(a.seen) - Number(b.seen) || b.matches.length - a.matches.length || b.queryScore - a.queryScore || a.index - b.index);
+  const distinctive = new Set(terms.filter(term => {
+    const count = ranked.filter(p => p.matches.includes(term)).length;
+    return count > 0 && count <= ranked.length / 2;
+  }));
+  const candidates = ranked.map(p => ({ ...p, score: p.matches.filter(term => distinctive.has(term)).length }))
+    .filter(p => {
+      if (!terms.length) return !p.seen;
+      if (distinctive.size) return p.score > 0;
+      // Common words alone are enough only when they cover the whole request.
+      return p.matches.length === terms.length;
+    })
+    .sort((a, b) => b.score - a.score || Number(a.seen) - Number(b.seen) || b.matches.length - a.matches.length || b.queryScore - a.queryScore || a.index - b.index);
   if (!candidates.length) return empty(terms.length ? `No passage on this page matches "${more.find}".` : 'Nothing more on this page.');
   const limit = resolveLengthLimit(results.lengthLimit, model?.contextWindow);
   let available = limit.kind === 'bounded' ? limit.chars : 2700;
