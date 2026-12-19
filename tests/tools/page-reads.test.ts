@@ -58,6 +58,23 @@ describe('page read lifetime', () => {
     }
   );
 
+  it('ranks the Ignoring Code section first for a noisy find', async () => {
+    const section = 'Ignoring Code: use an ignore hint to skip a line.';
+    const body = ['Coverage details. '.repeat(450), 'The v8 provider.', section, 'Output formats.'].join('\n\n');
+    const { read } = fixture(async () => httpBody(body));
+    await read({ query });
+    const find = 'Ignoring Code — ignore hints, ignore comments, ignore annotations, v8 and istanbul examples';
+    const result = await read({ query, more: { url, find } });
+    expect(result.evidence?.[0].excerpts.map(e => e.text)).toEqual([section, 'The v8 provider.']);
+  });
+
+  it('finds ignored lines when searching for ignoring', async () => {
+    const { read } = fixture(async () => httpBody('Coverage details. '.repeat(450) + '\n\nThese lines are ignored.'));
+    await read({ query });
+    const result = await read({ query, more: { url, find: 'ignoring' } });
+    expect(result.evidence?.[0].excerpts[0].text).toBe('These lines are ignored.');
+  });
+
   it('reports a missing threshold even when coverage appears everywhere', async () => {
     const { read } = fixture(async () => httpBody('Coverage details. '.repeat(450)));
     await read({ query });
@@ -84,8 +101,8 @@ describe('page read lifetime', () => {
     await read({ query });
     const controller = new AbortController();
     const more = { url, find: 'rare phrase' };
-    const miss = await read({ query, more: { url, find: 'rare missing term' } });
-    expect(miss.continuationNotice).toBe('No passage on this page matches "rare missing term".');
+    const miss = await read({ query, more: { url, find: 'missing term' } });
+    expect(miss.continuationNotice).toBe('No passage on this page matches "missing term".');
     expect(serializeExploreResult(miss)).not.toContain('More available');
     pause = true;
     const pending = read({ query, more, signal: controller.signal });
