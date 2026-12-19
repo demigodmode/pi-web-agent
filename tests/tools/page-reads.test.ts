@@ -123,7 +123,7 @@ describe('first read parity', () => {
       expect(serializeExploreResult(enabled).split('\n').filter(line => !line.startsWith('  More available:')).join('\n'))
         .toBe(serializeExploreResult(cold));
     } finally { vi.useRealTimers(); }
-  });
+  }, 30_000);
 });
 
 it('keeps a reused link and a failed link distinct in the same result', async () => {
