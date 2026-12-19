@@ -131,10 +131,20 @@ describe('Context through native HTTP', () => {
     if (status === 429) expect(result.error?.failure?.providerRetryAfterMs).toBe(2_000);
     safe(result);
   });
+  it('explains a malformed header without reflecting the pasted key', async () => {
+    const tool = createContextSearchTool({ apiKey: KEY + '\n' + KEY, fetchImpl: async (_url, init) => {
+      new Headers(init?.headers);
+      throw new Error('expected an invalid header');
+    } });
+    const response = await tool({ query: 'test' });
+    expect(response.error?.message).toContain('check for a stray newline');
+    safe(response);
+  });
   it.each([KEY, JSON.stringify(KEY)])('does not reflect transport exception text %s', async (secret) => {
     const result = await provider(async () => { throw new Error(secret); })({ query: 'query' });
     expect(result.status).toBe('error');
     expect(result.error?.failure?.kind).toBe('transient');
+    expect(result.error?.message).toContain('the request did not complete');
     safe(result);
   });
   it('cancels an actual unfinished HTTP body', async () => {

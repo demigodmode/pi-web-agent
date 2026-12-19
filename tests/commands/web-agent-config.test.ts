@@ -1447,6 +1447,25 @@ describe('web-agent config commands', () => {
     expect(custom).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ['save-results', 'Saved project Results settings'],
+    ['reset-results', 'Reset project Results settings'],
+    ['cancel', undefined]
+  ])('reports Results settings for %s', async (action, toast) => {
+    let handler: any;
+    const notify = vi.fn();
+    const saveResults = vi.fn();
+    const resetResults = vi.fn();
+    registerWebAgentConfigCommands({ registerCommand: (_name: string, command: any) => { handler = command.handler; } } as never,
+      { load: vi.fn().mockResolvedValue({}), saveResults, resetResults });
+    const custom = vi.fn().mockResolvedValueOnce('results').mockResolvedValueOnce({ action, scope: 'project', override: {} });
+    await handler('settings', { ui: { custom, notify } });
+    if (toast) expect(notify).toHaveBeenCalledWith(toast, 'info');
+    else expect(notify).not.toHaveBeenCalled();
+    expect(saveResults).toHaveBeenCalledTimes(Number(action === 'save-results'));
+    expect(resetResults).toHaveBeenCalledTimes(Number(action === 'reset-results'));
+  });
+
   it('saves only presentation overrides from the presentation settings section', async () => {
     let handler: any;
     const save = vi.fn();

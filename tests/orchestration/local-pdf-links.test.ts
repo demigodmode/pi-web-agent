@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createWebExploreTool } from '../../src/tools/web-explore.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -77,11 +78,17 @@ describe('local PDF links in the question', () => {
       metadata: { method: 'pdf' as const, cacheHit: false }
     }));
     const worker = { run: vi.fn(async () => ({ searchQueries: [], evidence: [], gaps: [], lowValueOutcomes: [], exhaustedBudget: false })) };
-    const result = await createResearchOrchestrator({ worker, fetchDirect, fetchLocalPdf, allowLocalPdf: () => true, headlessFetch: vi.fn() })
-      .run({ query: 'when is the budget due in /tmp/notes.pdf' });
-    expect(fetchLocalPdf).toHaveBeenCalledWith(expect.objectContaining({ url: 'file:///tmp/notes.pdf' }));
+    const grant = createLocalPdfGrant();
+    grant.recordUserText('Read "/tmp/my notes.pdf"');
+    const explore = createResearchOrchestrator({ worker, fetchDirect, fetchLocalPdf, allowLocalPdf: grant.allows, headlessFetch: vi.fn() });
+    const read = createWebExploreTool({ explore, prepareQuery: grant.prepareQuery });
+    expect((await read({ query: 'read /tmp/other notes.pdf please' })).error?.code).toBe('LOCAL_PDF_UNRESOLVED');
+    expect(worker.run).not.toHaveBeenCalled();
+    expect(fetchLocalPdf).not.toHaveBeenCalled();
+    const result = await read({ query: 'when is the budget due in /tmp/my notes.pdf' });
+    expect(fetchLocalPdf).toHaveBeenCalledWith(expect.objectContaining({ url: 'file:///tmp/my%20notes.pdf' }));
     expect(fetchDirect).not.toHaveBeenCalled();
-    expect(result.requiredSourceEvidence).toEqual([expect.objectContaining({ requestedUrl: 'file:///tmp/notes.pdf' })]);
+    expect(result.sources).toEqual([expect.objectContaining({ url: 'file:///tmp/my%20notes.pdf' })]);
   });
 
   it('reports a refused local PDF as a required source failure with the reader message', async () => {

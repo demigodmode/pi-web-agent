@@ -71,13 +71,38 @@ function mask(text: string): string {
 }
 
 /** Local PDF references in the text, in order. `problem` is set when the reference can't be read (e.g. a ? or # part). */
-export function extractLocalPdfLinks(text: string): Array<{ index: number; url: string; problem?: string }> {
-  const found: Array<{ index: number; url: string; problem?: string }> = [];
+export function extractLocalPdfLinks(text: string): Array<{ index: number; token: string; url: string; problem?: string }> {
+  const found: Array<{ index: number; token: string; url: string; problem?: string }> = [];
   for (const span of scan(text)) {
     const url = localPdfUrlFromToken(span.token);
-    if (url) found.push({ index: span.start, url, problem: localPdfProblem(url) });
+    if (url) found.push({ index: span.start, token: span.token, url, problem: localPdfProblem(url) });
   }
   return found;
+}
+
+/** Restore granted spellings before strict parsing, and flag local references left unparsed. */
+export function prepareLocalPdfQuery(text: string, granted: ReadonlySet<string> = new Set()) {
+  const work = mask(text);
+  const quoted = scan(text).filter(span => text[span.start] === '"' || text[span.start] === '`');
+  const tokens = [...granted].sort((a, b) => b.length - a.length);
+  let cursor = 0;
+  let query = '';
+  for (const match of work.matchAll(LOCAL_START)) {
+    const start = match.index;
+    if (start < cursor || quoted.some(span => start >= span.start && start < span.end)) continue;
+    const token = tokens.find(value => work.startsWith(value, start)
+      && /^(?:$|\s|[)\]]|[.!?;:](?:\s|$))/.test(work.slice(start + value.length)));
+    if (!token) continue;
+    query += text.slice(cursor, start) + '"' + token + '"';
+    cursor = start + token.length;
+  }
+  query += text.slice(cursor);
+  let remaining = query;
+  for (const span of scan(query).reverse()) {
+    if (localPdfUrlFromToken(span.token)) remaining = remaining.slice(0, span.start) + ' ' + remaining.slice(span.end);
+  }
+  const unresolved = stripLocalPdfReferences(remaining) !== remaining.replace(/\s+/g, ' ').trim();
+  return { query, unresolved };
 }
 
 /**

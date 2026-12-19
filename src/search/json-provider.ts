@@ -73,7 +73,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
       // No init for plain GETs, so callers and tests see fetch(url) exactly.
       response = await (requestInit ? fetchImpl(url, requestInit) : fetchImpl(url));
     } catch (thrown) {
-      const message = options.transportFailureMessage ?? describeTransportError(thrown, [options.apiKey]);
+      const message = describeTransportError(thrown, [options.apiKey], options.transportFailureMessage);
       return error('FETCH_FAILED', `${label} search request failed: ${message}`, { kind: 'transient' });
     }
 
@@ -81,7 +81,7 @@ export function createJsonSearchProvider(options: JsonSearchProviderOptions) {
     try {
       parts = await readResponseParts(response);
     } catch (thrown) {
-      const message = options.transportFailureMessage ?? describeTransportError(thrown, [options.apiKey]);
+      const message = describeTransportError(thrown, [options.apiKey], options.transportFailureMessage);
       return error('FETCH_FAILED', `${label} search response could not be read: ${message}`, { kind: 'transient' });
     }
     if (!response.ok) {

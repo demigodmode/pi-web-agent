@@ -53,3 +53,13 @@ describe('Reddit link note (#168)', () => {
     expect(event.systemPromptOptions.sections).toEqual({});
   });
 });
+
+it('adds both notes when a user asks about a local PDF and a Reddit thread', () => {
+  const event = userTurn('compare "~/My Files/form.pdf" with https://redd.it/abc123');
+  beforeAgentStartHandler()(event);
+  expect(event.systemPromptOptions.sections.local_pdf_note).toContain('web_explore');
+  expect(event.systemPromptOptions.sections.reddit_link_note).toBeDefined();
+  const refused = userTurn('read file://elsewhere/path.pdf');
+  beforeAgentStartHandler()(refused);
+  expect(refused.systemPromptOptions.sections).toEqual({});
+});
