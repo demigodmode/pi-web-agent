@@ -731,13 +731,24 @@ describe('research workflow composition', () => {
     expect(result.evidence.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('stops after unfamiliar documentation with an authority caveat', async () => {
+  const authority = 'no official docs among the discovered sources, so the findings come from forums, blogs or unrecognized sites';
+  const blog = 'https://medium.com/a';
+  const unknown = 'https://independent.example/a';
+  const forum = 'https://forum.example.org/t/123';
+  it.each([
+    ['What does URL.canParse() return?', ['https://nodejs.org/api/url.html', unknown], 1, 2, undefined],
+    ['How does Django work?', ['https://djangoproject.com/start', unknown], 1, 2, undefined],
+    ['Explain API behavior', [blog, 'https://dev.to/b'], 1, 2, expect.stringContaining(authority)],
+    ['Explain API behavior', ['https://docs.python.org/3/', forum], 1, 2, undefined],
+    ['https://nodejs.org/api/url.html', [], 0, 1, undefined],
+    [`Read ${blog}`, [], 0, 1, undefined],
+    [`Research API behavior using ${blog} and other sources`, [unknown], 1, 2, expect.stringContaining(authority)],
+    [`Research API behavior using https://nodejs.org/api/url and other sources`, [unknown], 1, 2, expect.stringContaining(authority)],
+    ['Explain API behavior', [forum, 'https://stackoverflow.com/questions/123'], 4, 2, expect.stringContaining('community/practical context')]
+  ] as const)('reports source authority for %s (%j)', async (query, urls, searches, sources, caveat) => {
     const search = vi.fn(async () => ({
       status: 'ok' as const,
-      results: [
-        { title: 'React reference', url: 'https://react.dev/reference/react/useEffect', snippet: 'Effect API' },
-        { title: 'Python reference', url: 'https://docs.python.org/3/library/asyncio.html', snippet: 'Async API' }
-      ],
+      results: urls.map(url => ({ title: url, url, snippet: 'API behavior' })),
       metadata: { backend: 'duckduckgo' as const, cacheHit: false }
     }));
     const workflow = createResearchWorkflow({
@@ -750,12 +761,10 @@ describe('research workflow composition', () => {
       headlessFetch: vi.fn()
     });
 
-    const result = await createWebExploreTool({ explore: workflow })({ query: 'Compare React and Python API behavior' });
-
-    expect(search).toHaveBeenCalledTimes(1);
-    expect(result.sources).toHaveLength(2);
-    expect(result.caveat).toContain('source authority could not be confirmed');
-    expect(result.caveat).not.toContain('community');
+    const result = await createWebExploreTool({ explore: workflow })({ query });
+    expect(search).toHaveBeenCalledTimes(searches);
+    expect(result.sources).toHaveLength(sources);
+    expect(result.caveat).toEqual(caveat);
   });
 
   it('uses discussions to answer a requested opinion question without demanding docs', async () => {

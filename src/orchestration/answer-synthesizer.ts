@@ -10,7 +10,7 @@ function sentenceForReason(reason: EvidenceCaveatReason): string {
     case 'community-only':
       return 'the strongest readable sources were mostly community/practical context';
     case 'unknown-authority':
-      return 'source authority could not be confirmed';
+      return 'no official docs among the discovered sources, so the findings come from forums, blogs or unrecognized sites';
     case 'missing-comparison-target':
       return 'comparison evidence is missing for one or more targets';
     case 'low-diversity':

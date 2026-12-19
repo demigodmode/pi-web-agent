@@ -5,7 +5,7 @@ import { throwIfAborted } from '../abort.js';
 import { failureOf, isTerminalFailure } from '../backends/failure.js';
 import { rankEvidence } from './evidence-ranker.js';
 import { planSearchQueries } from './query-planner.js';
-import { classifySourceProfile } from './source-profile.js';
+import { evidenceSourceKinds, requestProjectNames, retrievalProfile } from './source-profile.js';
 import { extractDirectUrls, stripDirectUrls } from './direct-url.js';
 import type {
   ResearchEvidence,
@@ -37,10 +37,6 @@ const DEFAULT_MAX_PASSES = 3;
 const DEFAULT_MAX_FETCHES_PER_PASS = 4;
 const DEFAULT_MAX_HEADLESS_ATTEMPTS = 2;
 
-function classifyEvidenceUrl(url: string): ResearchEvidence['sourceKind'] {
-  return classifySourceProfile(url).sourceKind;
-}
-
 function isReaderMethod(method: string): boolean {
   return method === 'github' || method === 'pdf' || method === 'youtube';
 }
@@ -49,12 +45,12 @@ function isOpinionQuestion(query: string): boolean {
   return /\b(?:what do (?:users|people|developers) (?:think|feel|say)(?: about)?|(?:users?|people|developers?|community)[’']?\s+(?:opinions?|experiences?|reviews?|feedback)(?:\s+(?:with|of|about|using))?)\b/i.test(query);
 }
 
-function evidenceFromFetch(result: WebFetchResponse, query: string, { trustedContent = false, requestedUrl }: { trustedContent?: boolean; requestedUrl?: string } = {}): ResearchEvidence | null {
+function evidenceFromFetch(result: WebFetchResponse, query: string, projectNames: ReadonlySet<string>, { trustedContent = false, requestedUrl }: { trustedContent?: boolean; requestedUrl?: string } = {}): ResearchEvidence | null {
   if (result.status !== 'ok' || !result.content?.text.trim()) return null;
   if (!trustedContent && isBotCheckContent({ title: result.content.title, text: result.content.text, botCheck: result.content.botCheck })) return null;
 
   if (isReaderMethod(result.metadata.method)) {
-    return readerEvidence(result, query, requestedUrl);
+    return readerEvidence(result, query, requestedUrl, projectNames);
   }
 
   const passages = selectEvidencePassages(result.content.text, query);
@@ -62,7 +58,7 @@ function evidenceFromFetch(result: WebFetchResponse, query: string, { trustedCon
     title: result.content.title ?? redactUrlForDisplay(result.url),
     url: result.url,
     ...(requestedUrl ? { requestedUrl } : {}),
-    sourceKind: classifyEvidenceUrl(result.url),
+    ...evidenceSourceKinds(result.url, projectNames),
     method: result.metadata.method,
     summary: summarizeEvidence(result.content.text, query),
     supports: passages.excerpts,
@@ -77,7 +73,7 @@ function evidenceFromFetch(result: WebFetchResponse, query: string, { trustedCon
   };
 }
 
-function evidenceFromHeadless(result: WebFetchHeadlessResponse, query: string, requestedUrl?: string): ResearchEvidence | null {
+function evidenceFromHeadless(result: WebFetchHeadlessResponse, query: string, projectNames: ReadonlySet<string>, requestedUrl?: string): ResearchEvidence | null {
   if (result.status !== 'ok' || !result.content?.text.trim()) return null;
   if (isBotCheckContent({ title: result.content.title, text: result.content.text, botCheck: result.content.botCheck })) return null;
 
@@ -86,7 +82,7 @@ function evidenceFromHeadless(result: WebFetchHeadlessResponse, query: string, r
     title: result.content.title ?? redactUrlForDisplay(result.url),
     url: result.url,
     ...(requestedUrl ? { requestedUrl } : {}),
-    sourceKind: classifyEvidenceUrl(result.url),
+    ...evidenceSourceKinds(result.url, projectNames),
     method: 'headless',
     summary: summarizeEvidence(result.content.text, query),
     supports: passages.excerpts,
@@ -124,7 +120,7 @@ function combinedWorkerPass({
 }
 
 function directUnreadableMessage(url: string) {
-  return classifySourceProfile(url).kind === 'forum-thread'
+  return retrievalProfile(url).kind === 'forum-thread'
     ? `Thread source could not be read reliably: ${url}`
     : `Direct URL could not be read reliably: ${url}`;
 }
@@ -178,7 +174,7 @@ function directHeadlessFailure(
 function shouldRetryDirectWithHeadless(result: WebFetchResponse, evidence: ResearchEvidence | null) {
   if (result.status === 'needs_headless') return true;
   if (result.status !== 'ok' || evidence) return false;
-  return classifySourceProfile(result.url).shouldPreferHeadlessWhenWeak;
+  return retrievalProfile(result.url).shouldPreferHeadlessWhenWeak;
 }
 
 function buildMetadata({
@@ -291,6 +287,7 @@ export function createResearchOrchestrator({
   checkStoredUrl?: (url: string) => Promise<void>;
   worker: {
     run: (input: {
+      projectNames?: ReadonlySet<string>;
       query: string;
       maxSearchRounds: number;
       maxFetches: number;
@@ -341,6 +338,7 @@ export function createResearchOrchestrator({
           metadata: buildMetadata({ executedQueries: [], allEvidence: [], allGaps: [], allLowValueOutcomes: [], headlessAttempts: 0, exhaustedBudget: false })
         };
       }
+      const projectNames = requestProjectNames(query);
       const typedUrls = extractDirectUrls(query);
       const refreshRequested = /\b(?:refresh the page|re-read|reread|read it again|check again|anything new(?:er)?|has it changed|changed since)\b/i
         .test(query.replace(/https?:\/\/\S+/gi, ' '));
@@ -552,7 +550,7 @@ export function createResearchOrchestrator({
           }
           throwIfAborted(signal);
           if (!researched.ok) { requiredFailure(url, 'read-failed', researched.error.code, researched.error.message, researched.error.failure); continue; }
-          const repoEvidence = evidenceFromFetch(researched.response, query, { trustedContent: true, requestedUrl: url });
+          const repoEvidence = evidenceFromFetch(researched.response, query, projectNames, { trustedContent: true, requestedUrl: url });
           if (repoEvidence) { allEvidence.push(repoEvidence); requiredSourceEvidence.push(repoEvidence); }
           else requiredFailure(url, 'read-failed', 'DIRECT_SOURCE_READ_FAILED', `Direct URL could not be read reliably: ${url}`);
           continue;
@@ -587,7 +585,7 @@ export function createResearchOrchestrator({
             emit('fetch', 'settled', url);
           }
           throwIfAborted(signal);
-          const localEvidence = evidenceFromFetch(localResult, query, { requestedUrl: url });
+          const localEvidence = evidenceFromFetch(localResult, query, projectNames, { requestedUrl: url });
           if (localEvidence) {
             allEvidence.push(localEvidence);
             requiredSourceEvidence.push(localEvidence);
@@ -631,7 +629,7 @@ export function createResearchOrchestrator({
               content: { title: page.title, text, sourceSafety: {
                 flaggedParagraphs: page.passages.flatMap(p => p.safety.flaggedParagraphs), agentNotes: page.passages[0].safety.agentNotes
               } } };
-            const evidence = evidenceFromFetch(cached, query, { requestedUrl: url, trustedContent: true })!;
+            const evidence = evidenceFromFetch(cached, query, projectNames, { requestedUrl: url, trustedContent: true })!;
             evidence.reused = true;
             evidence.retrievedAt = page.retrievedAt;
             bindings.set(evidence, { store, page });
@@ -661,7 +659,7 @@ export function createResearchOrchestrator({
         }
         throwIfAborted(signal);
         if (directResult.metadata.attempts) runAttempts.push(...directResult.metadata.attempts);
-        const directEvidence = evidenceFromFetch(directResult, query, { requestedUrl: url });
+        const directEvidence = evidenceFromFetch(directResult, query, projectNames, { requestedUrl: url });
           if (directEvidence) {
             await publishEvidence(directResult.content!, directEvidence);
             allEvidence.push(directEvidence);
@@ -698,7 +696,7 @@ export function createResearchOrchestrator({
                 emit('headless', 'settled', directResult.url);
               }
               throwIfAborted(signal);
-              const headlessEvidence = evidenceFromHeadless(headlessResult, query, url);
+              const headlessEvidence = evidenceFromHeadless(headlessResult, query, projectNames, url);
               if (headlessEvidence) {
                 await publishEvidence(headlessResult.content!, headlessEvidence);
                 allEvidence.push(headlessEvidence);
@@ -759,7 +757,7 @@ export function createResearchOrchestrator({
             allLowValueOutcomes,
             headlessAttempts,
             exhaustedBudget,
-            caveatReasons: [...quality.caveatReasons.filter((reason) => reason !== 'unknown-authority'), ...requiredSourceCaveats(requiredSourceFailures), ...(exhaustedBudget ? ['budget-exhausted' as EvidenceCaveatReason] : [])],
+            caveatReasons: [...quality.caveatReasons, ...requiredSourceCaveats(requiredSourceFailures), ...(exhaustedBudget ? ['budget-exhausted' as EvidenceCaveatReason] : [])],
             budgetReason: snapshot.limitReason,
             ...fanoutSnapshot(), requiredSourceFailures
           })
@@ -810,6 +808,7 @@ export function createResearchOrchestrator({
           const searchesBefore = budget.snapshot().searches;
           const workerWork = worker.run({
             query: plannedQuery,
+            projectNames,
             maxSearchRounds: 1,
             maxFetches: DEFAULT_MAX_FETCHES_PER_PASS,
             signal,
@@ -907,7 +906,7 @@ export function createResearchOrchestrator({
               emit('headless', 'settled', decision.url);
             }
             throwIfAborted(signal);
-            const headlessEvidence = evidenceFromHeadless(headlessResult, query);
+            const headlessEvidence = evidenceFromHeadless(headlessResult, query, projectNames);
             // A missing configured browser is the one headless error the user can fix, so it goes in as a gap instead of vanishing.
             if (!headlessEvidence && headlessResult.error?.code === 'CONFIGURED_BROWSER_NOT_FOUND') {
               allGaps.push({ kind: 'fetch-failed', message: headlessResult.error.message });

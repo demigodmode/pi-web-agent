@@ -1,3 +1,4 @@
+import { retrievalKind } from './evidence-ranker.js';
 import type { ResearchEvidence, ResearchGap, ResearchLowValueOutcome } from './research-types.js';
 
 export type EvidenceCaveatReason =
@@ -74,6 +75,7 @@ export function analyzeEvidenceQuality({
   opinionQuestion?: boolean;
   missingComparisonTargets?: string[];
 }): EvidenceQualityReport {
+  const discovered = evidence.filter(item => item.requestedUrl === undefined);
   const official = evidence.filter((item) => item.sourceKind === 'official-docs' || item.sourceKind === 'official-api').length;
   const community = evidence.filter((item) => item.sourceKind === 'community').length;
   const thread = evidence.filter((item) => item.sourceKind === 'issue-thread' || item.sourceKind === 'official-discussion').length;
@@ -83,7 +85,7 @@ export function analyzeEvidenceQuality({
 
   const hasOfficialEvidence = official > 0;
   const hasOnlyCommunityEvidence = evidence.length > 0 && evidence.every((item) =>
-    item.sourceKind === 'community' || item.sourceKind === 'issue-thread' || item.sourceKind === 'official-discussion');
+    retrievalKind(item) === 'community' || retrievalKind(item) === 'issue-thread' || retrievalKind(item) === 'official-discussion');
   const hasLowDiversity = evidence.length > 1 && distinctHosts <= 1;
   // Refused Reddit reads have their own reason, so they stay out of the generic unreadable wording (#149).
   const genericGaps = gaps.filter((gap) => gap.failure?.kind !== 'site_blocks_automation');
@@ -94,7 +96,8 @@ export function analyzeEvidenceQuality({
 
   const caveatReasons: EvidenceCaveatReason[] = [];
   addReason(caveatReasons, 'community-only', hasOnlyCommunityEvidence && !opinionQuestion);
-  addReason(caveatReasons, 'unknown-authority', unknown > 0 && !hasOfficialEvidence);
+  addReason(caveatReasons, 'unknown-authority', discovered.some(item => item.sourceKind === 'unknown') &&
+    !discovered.some(item => item.sourceKind === 'official-docs' || item.sourceKind === 'official-api'));
   addReason(caveatReasons, 'missing-comparison-target', missingComparisonTargets.length > 0);
   addReason(caveatReasons, 'low-diversity', hasLowDiversity);
   addReason(caveatReasons, 'unreadable-direct-source', hasUnreadableDirectSource);

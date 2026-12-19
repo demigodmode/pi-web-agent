@@ -1,6 +1,6 @@
 import type { ResearchEvidence } from './research-types.js';
 import type { EvidenceQualityReport } from './evidence-quality.js';
-import { hasOfficialEvidence } from './evidence-ranker.js';
+import { hasOfficialEvidence, retrievalKind } from './evidence-ranker.js';
 
 export type ResearchStepDecision =
   | { action: 'answer' }
@@ -21,8 +21,8 @@ function hasQualityConcern(evidence: ResearchEvidence[], quality?: EvidenceQuali
 }
 
 function hasOfficialDocsAndApi(evidence: ResearchEvidence[]) {
-  return evidence.some((item) => item.sourceKind === 'official-docs') &&
-    evidence.some((item) => item.sourceKind === 'official-api');
+  return evidence.some((item) => retrievalKind(item) === 'official-docs') &&
+    evidence.some((item) => retrievalKind(item) === 'official-api');
 }
 
 function shouldSearchForBetterQuality({
@@ -41,7 +41,7 @@ function shouldSearchForBetterQuality({
   if (!quality) return false;
   if (passIndex + 1 >= maxPasses) return false;
   if (quality.flags.hasOnlyCommunityEvidence && !opinionQuestion) return true;
-  if (quality.flags.hasLowDiversity && !hasOfficialDocsAndApi(evidence) && !evidence.some((item) => item.sourceKind === 'unknown') && !opinionQuestion) return true;
+  if (quality.flags.hasLowDiversity && !hasOfficialDocsAndApi(evidence) && !evidence.some((item) => retrievalKind(item) === 'unknown') && !opinionQuestion) return true;
   return false;
 }
 
@@ -64,9 +64,9 @@ export function decideNextResearchStep({
   quality?: EvidenceQualityReport;
   opinionQuestion?: boolean;
 }): ResearchStepDecision {
-  const communityEvidence = evidence.every((item) => item.sourceKind === 'community' || item.sourceKind === 'issue-thread' || item.sourceKind === 'official-discussion');
+  const communityEvidence = evidence.every((item) => retrievalKind(item) === 'community' || retrievalKind(item) === 'issue-thread' || retrievalKind(item) === 'official-discussion');
   const strongEnough = new Set(evidence.map((item) => item.url)).size >= 2 &&
-    (hasOfficialEvidence(evidence) || evidence.some((item) => item.sourceKind === 'unknown') || (opinionQuestion && communityEvidence));
+    (hasOfficialEvidence(evidence) || evidence.some((item) => retrievalKind(item) === 'unknown') || (opinionQuestion && communityEvidence));
 
   if (strongEnough && shouldSearchForBetterQuality({ evidence, quality, passIndex, maxPasses, opinionQuestion })) {
     return { action: 'search-again' };

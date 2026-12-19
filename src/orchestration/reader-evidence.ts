@@ -1,11 +1,11 @@
 import type { WebFetchResponse } from '../types.js';
 import { summarizeEvidence, rankEvidencePassages, splitEvidenceParagraphs } from './evidence-passages.js';
 import type { ResearchEvidence } from './research-types.js';
-import { classifySourceProfile } from './source-profile.js';
+import { evidenceSourceKinds, requestProjectNames } from './source-profile.js';
 import { detectAgentDirectedParagraphs } from '../safety/agent-directed.js';
 import { redactUrlForDisplay } from './url.js';
 
-export function readerEvidence(result: WebFetchResponse, query: string, requestedUrl?: string): ResearchEvidence {
+export function readerEvidence(result: WebFetchResponse, query: string, requestedUrl?: string, projectNames = requestProjectNames(query)): ResearchEvidence {
   const content = result.content!;
   const text = content.text;
   return {
@@ -13,7 +13,7 @@ export function readerEvidence(result: WebFetchResponse, query: string, requeste
     url: result.url,
     ...(requestedUrl ? { requestedUrl } : {}),
     method: result.metadata.method,
-    sourceKind: classifySourceProfile(result.url).sourceKind,
+    ...evidenceSourceKinds(result.url, projectNames),
     summary: summarizeEvidence(text, query),
     supports: splitEvidenceParagraphs(text),
     resultCandidates: rankEvidencePassages(text, query),
