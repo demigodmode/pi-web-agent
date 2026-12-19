@@ -32,6 +32,7 @@ Internally, `web_explore` can do a few things:
 - run web search through the configured search backend: DuckDuckGo, SearXNG, degoog, Brave, You.com, Exa, Context (opt-in), Tavily, Parallel, Keenable, Firecrawl, or Google SERP
 - optionally fan search across multiple configured providers at once when fanout is enabled, dedupe and rerank the merged results
 - read GitHub, PDF, and YouTube links through dedicated readers instead of scraping the page
+- read a PDF on your disk when you type its absolute path, `~/` path, or `file://` link in your own message
 - clone and search a GitHub repo when you paste a repo or folder link
 - pick candidate pages
 - prefer forum/thread sources when the query asks for discussions

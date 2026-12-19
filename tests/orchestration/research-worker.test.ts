@@ -964,3 +964,20 @@ describe('research worker cancellation', () => {
     expect(fetchPage).toHaveBeenCalledWith({ url: 'https://a.test/', query: 'q', signal: controller.signal });
   });
 });
+
+describe('research worker and local paths', () => {
+  it('never sends a pasted local path to the search backend', async () => {
+    const search = vi.fn().mockResolvedValue({ status: 'ok', results: [], metadata: { backend: 'duckduckgo', cacheHit: false } });
+    const worker = createResearchWorker({ search, fetchPage: vi.fn() });
+    await worker.run({ query: 'when is the budget due in /home/alice/notes.pdf?', maxSearchRounds: 1, maxFetches: 1 } as never);
+    expect(search).toHaveBeenCalled();
+    for (const [input] of search.mock.calls) expect(input.query).toBe('when is the budget due in');
+  });
+
+  it('skips the search entirely when only a local path is left', async () => {
+    const search = vi.fn();
+    const worker = createResearchWorker({ search, fetchPage: vi.fn() });
+    await worker.run({ query: '/home/alice/notes.pdf', maxSearchRounds: 1, maxFetches: 1 } as never);
+    expect(search).not.toHaveBeenCalled();
+  });
+});

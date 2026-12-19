@@ -1,4 +1,5 @@
 import { extractDirectUrls } from './direct-url.js';
+import { isLocalPdfLink, normalizeLocalPdfUrl, stripLocalPdfReferences } from './local-pdf-links.js';
 import type { ResearchEvidence } from './research-types.js';
 import { parseRepoUrl } from '../repo/repo-url.js';
 import { canonicalizeUrl } from './url.js';
@@ -86,10 +87,15 @@ function representsNamedTarget(item: ResearchEvidence, target: string): boolean 
   return siteSubject(item, false) === wanted;
 }
 
+// Local PDFs compare by their normalized file path; web URLs by canonical http(s) form.
+function comparableUrl(url: string): string | undefined {
+  return isLocalPdfLink(url) ? normalizeLocalPdfUrl(url) : canonicalizeUrl(url);
+}
+
 function coversUrl(item: ResearchEvidence, target: string): boolean {
-  const requested = canonicalizeUrl(target);
+  const requested = comparableUrl(target);
   return requested !== undefined && [item.requestedUrl, item.url]
-    .some((url) => url !== undefined && canonicalizeUrl(url) === requested);
+    .some((url) => url !== undefined && comparableUrl(url) === requested);
 }
 
 function coversTarget(item: ResearchEvidence, target: string): boolean {
@@ -147,7 +153,7 @@ const LINK_FILLER_WORDS = new Set([
 ]);
 
 function hasOnlyLinkFiller(query: string): boolean {
-  const remainder = query.replace(/https?:\/\/\S+/gi, ' ').toLowerCase().split(/[^a-z0-9]+/);
+  const remainder = stripLocalPdfReferences(query.replace(/https?:\/\/\S+/gi, ' ')).toLowerCase().split(/[^a-z0-9]+/);
   return remainder.every((word) => word === '' || LINK_FILLER_WORDS.has(word));
 }
 
@@ -189,7 +195,9 @@ export function classifyResearchIntent(query: string): ResearchIntent {
 
 export function missingComparisonTargets(intent: ResearchIntent, evidence: ResearchEvidence[]): string[] {
   if (intent.kind !== 'compare') return [];
+  // A local PDF can't be searched for, so a missing one is never a gap. Its name stays out of search text.
   const missing = intent.targets.filter((target) => {
+    if (target.kind === 'url' && isLocalPdfLink(target.value)) return false;
     if (target.kind === 'url') {
       return !evidence.some((item) => coversTarget(item, target.value));
     }

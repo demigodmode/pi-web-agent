@@ -8,6 +8,10 @@ type ResolverDeps = {
 
 export function createSpecialContentResolver({ readers, fallback }: ResolverDeps) {
   return async function resolve(input: ResearchFetchInput): Promise<WebFetchResponse> {
+    // Local files only come through the pasted-question path (local-pdf.ts). A page or search link never gets here.
+    if (/^file:/i.test(input.url)) {
+      return { status: 'error', url: input.url, metadata: { method: 'http', cacheHit: false }, error: { code: 'LOCAL_FILE_REFUSED', message: 'Local files are only read when pasted into the question.' } };
+    }
     const matched = readers.find((reader) => reader.canHandle(input.url));
     if (matched) {
       return matched.read(input.url, input.signal);
