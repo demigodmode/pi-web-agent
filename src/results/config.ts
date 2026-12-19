@@ -15,6 +15,7 @@ export function extractResultsOverride(file: ResultsConfigFile | null | undefine
   const cleared = Array.isArray(raw?.cleared) && raw.cleared.includes('lengthLimit');
 
   return {
+    ...(typeof raw?.pageStore === 'boolean' ? { pageStore: raw.pageStore } : {}),
     ...(raw?.lengthLimit !== undefined ? { lengthLimit: normalizeLengthLimit(raw.lengthLimit) } : {}),
     ...(cleared ? { cleared: ['lengthLimit'] as Array<'lengthLimit'> } : {})
   };
@@ -28,5 +29,6 @@ export function mergeResultsConfig(...layers: Array<ResultsOverride | undefined>
     if (layer?.lengthLimit !== undefined) lengthLimit = normalizeLengthLimit(layer.lengthLimit);
   }
 
-  return { lengthLimit };
+  const pageStore = layers.map(layer => layer?.pageStore).filter(value => value !== undefined).at(-1);
+  return { lengthLimit, ...(pageStore !== undefined ? { pageStore } : {}) };
 }

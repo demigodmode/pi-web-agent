@@ -7,6 +7,8 @@ The format is intentionally simple and release-oriented.
 ## Unreleased
 
 ### Added
+- Direct text, HTML and browser reads can be reused for 30 minutes in the same session. Ask to "check again" for a fresh read.
+- Pass `more.url` to read the next passages from a stored page, or add `more.find` to look for specific text.
 - An opt-in Context.dev search backend with query-relevant Highlights for `web_explore`. Set `CONTEXT_DEV_API_KEY` and select `context` under Backends or list it in fanout. The key alone does not turn it on.
 - A `firecrawl` search backend for [Firecrawl](https://www.firecrawl.dev/?utm_source=pi-web-agent&utm_medium=integration) (#151). It's opt-in: set `PI_WEB_AGENT_FIRECRAWL_API_KEY` (the key Firecrawl fetch already reads) and select `firecrawl` under Backends or list it in fanout. The key alone doesn't turn it on.
 

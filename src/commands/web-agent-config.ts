@@ -100,7 +100,7 @@ const ACTION_MENU_ITEMS: SelectItem[] = [
 
 const SETTINGS_SECTION_ITEMS: SelectItem[] = [
   { value: 'presentation', label: 'Presentation', description: 'Compact, preview, and verbose output modes' },
-  { value: 'results', label: 'Results', description: 'Model result length limits' },
+  { value: 'results', label: 'Results', description: 'Result length and stored pages' },
   { value: 'backends', label: 'Backends', description: 'Search/fetch providers, URLs, and fallbacks' }
 ];
 
