@@ -24,8 +24,12 @@ import { formatResearchProgress } from './orchestration/progress.js';
 import { serializeExploreResult } from './tools/serialize-explore-result.js';
 import { DEFAULT_RESULTS_CONFIG } from './results/config.js';
 import type { ModelContext } from './results/types.js';
+import { promptHasRedditLink } from './fetch/reddit.js';
 
 const SESSION_SHUTDOWN_GRACE_MS = 5_000;
+const REDDIT_LINK_NOTE_SECTION = 'reddit_link_note';
+// Per-turn prompt section (#168). Pi drops it from the next turn's prompt on its own, so it never reaches other turns.
+const REDDIT_LINK_NOTE = "The user's message includes a Reddit link, and Reddit blocks automated reads. Pass the full link to web_explore unchanged. Don't keyword-search it, curl it or fetch it in bash, and don't use mirrors or redlib. If web_explore refuses it, say so and ask the user to paste the thread text.";
 
 async function waitWithin<T>(work: Promise<T>, timeoutMs: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -172,6 +176,14 @@ export default function extension(pi: ExtensionAPI) {
 
     return configuredSession.cachedWebExplore;
   }
+
+  pi.on('before_agent_start', (event) => {
+    // Older pi builds leave messageType unset, so only an explicit non-user start is skipped.
+    // Custom messages that start a run have no prompt text to check.
+    if (event.messageType !== undefined && event.messageType !== 'user') return;
+    if (typeof event.prompt !== 'string' || !promptHasRedditLink(event.prompt)) return;
+    event.systemPromptOptions.sections[REDDIT_LINK_NOTE_SECTION] = REDDIT_LINK_NOTE;
+  });
 
   pi.on('session_shutdown', async () => {
     const shuttingDown = session;

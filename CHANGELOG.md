@@ -19,6 +19,7 @@ The format is intentionally simple and release-oriented.
 - Search excerpts keep more of the explanation or example that matches the question when space is tight (#133).
 - An API key with a stray newline no longer shows up in search errors or doctor output; the message says the key can't be sent in a header.
 - Opt-in search providers can be added to the fanout list from Settings → Backends: Context, Firecrawl and Keenable once their key is set, and Parallel, which needs no key.
+- When a message that starts a turn includes a Reddit link, the model gets a short note for that turn to pass the link to `web_explore` and not search for it, curl it or use mirrors. Reddit post links typed without `https://` (like `redd.it/abc123`) are read as links too, so they get the same refusal (#168). Messages queued while a run is active don't get the note.
 
 ### Breaking
 - None.

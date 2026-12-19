@@ -541,7 +541,12 @@ describe('Pi extension entrypoint', () => {
 
     extension(pi as never);
 
-    expect(handlers.has('before_agent_start')).toBe(false);
+    // The only before_agent_start hook is the Reddit link note (#168). It must never change the tool list.
+    const beforeAgentStart = handlers.get('before_agent_start');
+    expect(beforeAgentStart).toBeDefined();
+    const promptOptions = { selectedTools: ['read', 'bash'], sections: {} };
+    beforeAgentStart!({ type: 'before_agent_start', messageType: 'user', prompt: 'https://reddit.com/r/x/comments/abc', systemPromptOptions: promptOptions });
+    expect(promptOptions.selectedTools).toEqual(['read', 'bash']);
     const tool = registeredTools.find((item) => item.name === 'web_explore');
     const description =
       'Search the web and read the best sources, using bounded search/fetch passes, source ranking, and targeted headless escalation. ' +
