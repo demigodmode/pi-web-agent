@@ -1,0 +1,88 @@
+{
+  "id": "h3-settimeout-large-delay",
+  "prompt": "Why does setTimeout fire immediately when the delay is very large?",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T04:01:31.882Z",
+  "rawRows": [
+    {
+      "title": "Why does setTimeout () \"break\" for large millisecond delay values?",
+      "url": "https://stackoverflow.com/questions/3468607/why-does-settimeout-break-for-large-millisecond-delay-values",
+      "snippet": "In short: When delay is larger than 2147483647 or less than 1, the delay will be set to 1. and delay is: The number of milliseconds to wait before calling the callback. Seems like your timeout value is being defaulted to an unexpected value along these rules, possibly?"
+    },
+    {
+      "title": "Why is the function executed immediately when I use setTimeout?",
+      "url": "https://stackoverflow.com/questions/7137401/why-is-the-function-executed-immediately-when-i-use-settimeout",
+      "snippet": "Remove the parentheses after the testfunction name: ... The reason is that the first argument to setTimeout should be a function reference, not the return value of the function. In your code, testfunction is called immediately and the return value is sent to setTimeout."
+    },
+    {
+      "title": "Why Does setTimeout Ignore Timeout in JavaScript? (Fires Immediately ...",
+      "url": "https://www.xjavascript.com/blog/settimeout-ignores-timeout-fires-immediately/",
+      "snippet": "If you've ever tried to create a smooth text fade effect using `setTimeout` in JavaScript, you might have encountered a frustrating issue: instead of waiting for the specified delay, the function fires immediately, causing the text to disappear (or fade) all at once. This behavior often leaves developers scratching their heads, wondering why `setTimeout`—which is supposed to delay ..."
+    },
+    {
+      "title": "Why setTimeout(fn, 0) Doesn't Run Immediately ?",
+      "url": "https://tamimbuilds.medium.com/why-settimeout-fn-0-doesnt-run-immediately-d1961a305639",
+      "snippet": "setTimeout () schedules a callback. It doesn't tell JavaScript to execute that callback immediately. A delay of 0 means the timer doesn't intentionally wait for a positive requested delay. It does not mean the callback skips the scheduling process. Timers also have minimum-delay rules, so an actual zero-millisecond delay isn't guaranteed. 3."
+    },
+    {
+      "title": "setTimeout delays over 24.8 days fire immediately — Bytefork",
+      "url": "https://bytefork.tools/blog/settimeout-32-bit-overflow-fires-immediately/",
+      "snippet": "setTimeout stores its delay in a signed 32-bit integer. Anything over 2147483647 ms overflows, and your \"run this in 30 days\" timer runs right now — or at some arbitrary wrong time."
+    },
+    {
+      "title": "Why Does setTimeout Execute the Function Immediately in JavaScript ...",
+      "url": "https://www.xjavascript.com/blog/why-is-the-function-executed-immediately-when-i-use-settimeout/",
+      "snippet": "If you've ever worked with JavaScript's `setTimeout` function, you might have encountered a frustrating scenario: you intend to delay a function's execution, but it runs *immediately* instead of waiting for the specified time. You check your code, confirm the delay is set to `2000` (for 2 seconds), and yet—*poof*—the function executes right away. What's going on here? In this blog ..."
+    },
+    {
+      "title": "Very Large Delay Value In setTimeout - DEV Community",
+      "url": "https://dev.to/capscode/very-large-delay-value-in-settimeout-51m8",
+      "snippet": "Browsers including Internet Explorer, Chrome, Safari, and Firefox store the delay as a 32-bit signed integer internally. This causes an integer overflow when using delays larger than 2,147,483,647 ms (about 24.8 days), resulting in the timeout being executed immediately."
+    },
+    {
+      "title": "Event Loop Blocking: Why Your setTimeout Callbacks Fire Late in Nodejs ...",
+      "url": "https://www.bitsfolio.com/event-loop-blocking-settimeout-late-node/",
+      "snippet": "Learn why Node.js setTimeout callbacks execute late, how event loop blocking affects timers, and how to identify and fix performance bottlenecks in production"
+    },
+    {
+      "title": "Your setTimeout Fired 500 ms Late: Finding the Code That Blocked the ...",
+      "url": "https://dev.to/aistackguide/your-settimeout-fired-500-ms-late-finding-the-code-that-blocked-the-event-loop-213d",
+      "snippet": "The timer was ready at 100 ms. It ran at 500 ms, because JavaScript executes one piece of code at a time on the main thread, and the while loop never gave it a turn. Finding the cause Real code rarely busy-waits on purpose. The usual culprits are long synchronous stretches hiding inside otherwise async-looking code: A for loop over a very large array doing real work per item JSON.parse or JSON ..."
+    },
+    {
+      "title": "Why setTimeout(fn, 0) Is Not Instant in JavaScript - Medium",
+      "url": "https://medium.com/skillstuff/why-settimeout-fn-0-is-not-instant-in-javascript-230e3257da5c",
+      "snippet": "Learn why a zero-delay setTimeout doesn't execute immediately, how the event loop works, and what this means for asynchronous JavaScript execution."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "h3-b",
+      "captured": true,
+      "title": "setTimeout delays over 24.8 days fire immediately — Bytefork",
+      "url": "https://bytefork.tools/blog/settimeout-32-bit-overflow-fires-immediately/",
+      "snippet": "setTimeout stores its delay in a signed 32-bit integer. Anything over 2147483647 ms overflows, and your \"run this in 30 days\" timer runs right now — or at some arbitrary wrong time.",
+      "pageUrl": "https://bytefork.tools/blog/settimeout-32-bit-overflow-fires-immediately/"
+    },
+    {
+      "page": "h3-a",
+      "captured": true,
+      "title": "Very Large Delay Value In setTimeout - DEV Community",
+      "url": "https://dev.to/capscode/very-large-delay-value-in-settimeout-51m8",
+      "snippet": "Browsers including Internet Explorer, Chrome, Safari, and Firefox store the delay as a 32-bit signed integer internally. This causes an integer overflow when using delays larger than 2,147,483,647 ms (about 24.8 days), resulting in the timeout being executed immediately.",
+      "pageUrl": "https://dev.to/capscode/very-large-delay-value-in-settimeout-51m8"
+    }
+  ],
+  "notListedPages": [],
+  "droppedUrls": [
+    "https://stackoverflow.com/questions/3468607/why-does-settimeout-break-for-large-millisecond-delay-values",
+    "https://stackoverflow.com/questions/7137401/why-is-the-function-executed-immediately-when-i-use-settimeout",
+    "https://www.xjavascript.com/blog/settimeout-ignores-timeout-fires-immediately/",
+    "https://tamimbuilds.medium.com/why-settimeout-fn-0-doesnt-run-immediately-d1961a305639",
+    "https://www.xjavascript.com/blog/why-is-the-function-executed-immediately-when-i-use-settimeout/",
+    "https://www.bitsfolio.com/event-loop-blocking-settimeout-late-node/",
+    "https://dev.to/aistackguide/your-settimeout-fired-500-ms-late-finding-the-code-that-blocked-the-event-loop-213d",
+    "https://medium.com/skillstuff/why-settimeout-fn-0-is-not-instant-in-javascript-230e3257da5c"
+  ]
+}

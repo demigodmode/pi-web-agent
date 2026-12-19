@@ -1,0 +1,93 @@
+{
+  "id": "q7-argparse-ja-mutex",
+  "prompt": "argparse で二つのオプションを同時に指定できないようにするには？",
+  "backend": "duckduckgo",
+  "captureStatus": "ok",
+  "capturedAt": "2026-12-19T02:43:57.918Z",
+  "rawRows": [
+    {
+      "title": "argparse --- コマンドラインオプションや引数、サブコマンド向けのパーサー — Python 3.15.3 ドキュメント",
+      "url": "https://docs.python.org/ja/3.15/library/argparse.html",
+      "snippet": "ソースコード: Lib/argparse.py チュートリアル: このページは API のリファレンス情報が記載しています。 argparse チュートリアル では、コマンドラインの解析についてより優しく説明しています。 argparse モジュールを使うと、使いやすいコマンドラインインターフェースを簡単に作成できます ..."
+    },
+    {
+      "title": "Argparse チュートリアル — Python 3.15.3 ドキュメント",
+      "url": "https://docs.python.org/ja/3/howto/argparse.html",
+      "snippet": "注釈 標準ライブラリには、コマンドライン引数の処理に直接関係するライブラリが、ほかに 2 つあります。 より低水準の optparse モジュールは、アプリケーションに合わせた設定に多くのコードが必要な場合もありますが、 argparse がサポートしない動作を指定できます。 さらに低水準の getopt ..."
+    },
+    {
+      "title": "その引数、混ぜるな危険。Python argparseで排他制御をマスターする",
+      "url": "https://runebook.dev/ja/docs/python/library/argparse/argparse.ArgumentParser.add_mutually_exclusive_group",
+      "snippet": "今回は、argparse の中の禁じられた術、 add_mutually_exclusive_group () （排他的グループ）の不可解な現象を、ショートコント風に覗いてみましょう。 【登場人物】 新人開発者 「静かに!静かにインストールしたいんだ!」 プログラム 「うるさくするぞ!詳細ログを出すぞ!」 新人 「よし、 -v ..."
+    },
+    {
+      "title": "argparse add_argument_groupと排他グループの使い方｜ArgumentParserのメソッド一覧",
+      "url": "https://techgym.jp/column/argparse-method/",
+      "snippet": "argparseのadd_argument_group ()は、-helpの表示で引数を見出しごとにまとめるメソッドで、引数の解析結果には影響しません。 「どれか1つしか指定できない」引数を作りたいときは add_mutually_exclusive_group () を使い、required=True を付けると1つは必須になります。"
+    },
+    {
+      "title": "現場で役立つPython CLI開発術：argparseのトラブルシューティングと次世代ライブラリの選び方",
+      "url": "https://runebook.dev/ja/docs/python/library/argparse",
+      "snippet": "Pythonでツールを作る際、コマンドラインから引数を受け取る標準的な方法として argparse は非常に強力ですが、初見だと少し「お作法」が難しく感じることがありますよね。面接でお話しするように、よくあるトラブルとその解決策、そしてモダンな代替手段について分かりやすく解説します!"
+    },
+    {
+      "title": "Python の argparse で相互排他オプションを設定する - Rollpie",
+      "url": "https://rollpie.com/pie/29901",
+      "snippet": "Python の argparse で相互排他オプションを設定する コマンドラインツールでは、同時に指定してはいけないオプションの組み合わせがある。 たとえば --verbose と --quiet は意味が矛盾するし、 --json と --csv のように出力形式を排他的に選ばせたい場面も多い。"
+    },
+    {
+      "title": "ArgumentParserの使い方を簡単にまとめた - Qiita",
+      "url": "https://qiita.com/kzkadc/items/e4fc7bc9c003de1eb6d0",
+      "snippet": "はじめに Pythonの実行時にコマンドライン引数を取りたいときは，ArgumentParser (argparse)を使うと便利です。 様々な形式で引数を指定することができます。 初めてargparseを使おうとして調べていた時にいろいろな記事を読みましたが，細かいオプ..."
+    },
+    {
+      "title": "Python で引数を処理する argparse の基本的な使い方 - Sig9 Memo v5.0",
+      "url": "https://sig9.org/blog/posts/2023/02/08/",
+      "snippet": "Python で CLI ツールを作成する際、引数の処理には argparse が便利です。 argparse の基本的な使い方を幾つかメモしておきます。"
+    },
+    {
+      "title": "Pythonのargparseでオプション引数を動的に変える話 - Zenn",
+      "url": "https://zenn.dev/mef0504/articles/9e8b163536e259",
+      "snippet": "背景 argparse は簡単に実装できる，Python標準のコマンドライン引数の解析モジュールです。 チュートリアル もあるので，細かい説明は省きます。 自分は ここ で色々なファイルを開けるツールを作っていますが，ファイルによって取りたいオプション引数は変わってきます。それをすべて普通に ..."
+    },
+    {
+      "title": "Python argparse逆引き：小さなCLIを壊れにくくする引数設計",
+      "url": "https://zenn.dev/skrtk98/articles/python-argparse-cli-guide",
+      "snippet": "引数が二つ以上になったら、 argparse に移すと読みやすくなります。 ただし、複雑な設定ファイルの統合や補完、対話型の UI まで必要なら、 argparse だけでは設計しきれません。 その場合でも、まず CLI の入力仕様を整理する土台として使えます。 最小の形を作る ファイルを変換する CLI を考え ..."
+    }
+  ],
+  "replayRows": [
+    {
+      "page": "argparseJa",
+      "captured": false,
+      "title": "argparse - コマンドライン オプション、引数、サブコマンドのためのパーサー",
+      "url": "https://docs.python.org/ja/3/library/argparse.html",
+      "snippet": "",
+      "pageUrl": "https://docs.python.org/ja/3/library/argparse.html"
+    },
+    {
+      "page": "argparse",
+      "captured": false,
+      "title": "argparse - Parser for command-line options, arguments and subcommands - Python 3 documentation",
+      "url": "https://docs.python.org/3/library/argparse.html",
+      "snippet": "",
+      "pageUrl": "https://docs.python.org/3/library/argparse.html"
+    }
+  ],
+  "notListedPages": [
+    "argparseJa",
+    "argparse"
+  ],
+  "droppedUrls": [
+    "https://docs.python.org/ja/3.15/library/argparse.html",
+    "https://docs.python.org/ja/3/howto/argparse.html",
+    "https://runebook.dev/ja/docs/python/library/argparse/argparse.ArgumentParser.add_mutually_exclusive_group",
+    "https://techgym.jp/column/argparse-method/",
+    "https://runebook.dev/ja/docs/python/library/argparse",
+    "https://rollpie.com/pie/29901",
+    "https://qiita.com/kzkadc/items/e4fc7bc9c003de1eb6d0",
+    "https://sig9.org/blog/posts/2023/02/08/",
+    "https://zenn.dev/mef0504/articles/9e8b163536e259",
+    "https://zenn.dev/skrtk98/articles/python-argparse-cli-guide"
+  ]
+}
