@@ -4,7 +4,7 @@ import { failureOf, isTerminalFailure } from '../backends/failure.js';
 import { rankEvidence } from './evidence-ranker.js';
 import { planSearchQueries } from './query-planner.js';
 import { classifySourceProfile } from './source-profile.js';
-import { extractDirectUrls } from './direct-url.js';
+import { extractDirectUrls, stripDirectUrls } from './direct-url.js';
 import type {
   ResearchEvidence,
   ResearchGap,
@@ -323,7 +323,7 @@ export function createResearchOrchestrator({
         try { onProgress({ phase, ...(state ? { state } : {}), ...(target ? { target } : {}), ...(position ? { position } : {}), searches, fetches, headless, pagesRead: stats.pagesRead, failedReads: stats.failedReads }); } catch { /* Progress is observational. */ }
       };
       const intent = classifyResearchIntent(query);
-      const opinionQuestion = isOpinionQuestion(query);
+      const opinionQuestion = isOpinionQuestion(stripDirectUrls(query));
       const allEvidence: ResearchEvidence[] = [];
       const allGaps: ResearchGap[] = [];
       const allLowValueOutcomes: ResearchLowValueOutcome[] = [];
