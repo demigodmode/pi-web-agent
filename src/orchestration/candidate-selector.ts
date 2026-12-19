@@ -1,7 +1,7 @@
 import { isRedditUrl } from '../fetch/reddit.js';
 import type { SearchResult } from '../types.js';
 import { excludedSiteHosts } from './query-planner.js';
-import { classifySourceProfile, hostOf } from './source-profile.js';
+import { retrievalProfile, hostOf } from './source-profile.js';
 
 function hostMatchesExcludedSite(url: string, excludedHosts: string[]) {
   let host: string;
@@ -20,7 +20,7 @@ function wantsDiscussionSources(query = '') {
 function candidateScore(result: SearchResult, query?: string) {
   const host = hostOf(result.url);
   const isGithub = host === 'github.com' || (host?.endsWith('.github.com') ?? false);
-  const profile = classifySourceProfile(result.url);
+  const profile = retrievalProfile(result.url);
   const wantsThreads = wantsDiscussionSources(query);
 
   if (profile.kind === 'official-docs') return 0;

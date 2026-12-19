@@ -4,7 +4,7 @@ import type { Attempt, ResearchFetchInput, SearchInput, WebFetchResponse, WebSea
 import { selectCandidates } from './candidate-selector.js';
 import { isRedditUrl } from '../fetch/reddit.js';
 import { providerFailures, userFixableSearchFailures } from '../backends/fallback-policy.js';
-import { classifySourceProfile } from './source-profile.js';
+import { evidenceSourceKinds, requestProjectNames, retrievalProfile } from './source-profile.js';
 import { summarizeEvidence, rankEvidencePassages, selectEvidencePassages } from './evidence-passages.js';
 import { readerEvidence } from './reader-evidence.js';
 import { isBotCheckContent } from '../extract/bot-check.js';
@@ -16,19 +16,14 @@ import type {
   ResearchEvidence,
   ResearchGap,
   ResearchLowValueOutcome,
-  ResearchSourceKind,
   ResearchWorkerResult
 } from './research-types.js';
-
-function classifySource(url: string): ResearchSourceKind {
-  return classifySourceProfile(url).sourceKind;
-}
 
 function isReaderMethod(method: string): boolean {
   return method === 'github' || method === 'pdf' || method === 'youtube';
 }
 
-function evidenceFromFetch(fetched: WebFetchResponse, fallbackTitle: string, query: string) {
+function evidenceFromFetch(fetched: WebFetchResponse, fallbackTitle: string, query: string, projectNames: ReadonlySet<string>) {
   const content = fetched.content;
   if (fetched.status !== 'ok' || !content) return null;
   if (isBotCheckContent({ title: content.title, text: content.text, botCheck: content.botCheck })) return null;
@@ -36,11 +31,11 @@ function evidenceFromFetch(fetched: WebFetchResponse, fallbackTitle: string, que
 
   // Reader extraction keeps its full text while source authority comes from the URL.
   if (isReaderMethod(fetched.metadata.method)) {
-    return readerEvidence({ ...fetched, content: { ...content, title: content.title ?? fallbackTitle } }, query);
+    return readerEvidence({ ...fetched, content: { ...content, title: content.title ?? fallbackTitle } }, query, undefined, projectNames);
   }
 
-  const sourceKind = classifySource(fetched.url);
-  if (sourceKind === 'package-page') {
+  const kinds = evidenceSourceKinds(fetched.url, projectNames);
+  if (kinds.sourceKind === 'package-page') {
     return null;
   }
 
@@ -48,7 +43,7 @@ function evidenceFromFetch(fetched: WebFetchResponse, fallbackTitle: string, que
   return {
     title: content.title ?? fallbackTitle,
     url: fetched.url,
-    sourceKind,
+    ...kinds,
     method: fetched.metadata.method,
     summary: summarizeEvidence(content.text, query),
     supports: passages.excerpts,
@@ -74,7 +69,7 @@ function lowValueOutcomeFromFetch(fetched: WebFetchResponse): ResearchLowValueOu
     };
   }
 
-  if (classifySource(fetched.url) !== 'package-page') return null;
+  if (retrievalProfile(fetched.url).kind !== 'package-page') return null;
 
   return {
     kind: 'low-value-page',
@@ -93,6 +88,7 @@ export function createResearchWorker({
   return {
     async run({
       query,
+      projectNames = requestProjectNames(query),
       maxSearchRounds,
       maxFetches,
       signal,
@@ -102,6 +98,7 @@ export function createResearchWorker({
       onSkippedReddit,
       presentationStats
     }: {
+      projectNames?: ReadonlySet<string>;
       query: string;
       maxSearchRounds: number;
       maxFetches: number;
@@ -247,7 +244,7 @@ export function createResearchWorker({
 
           if (fetched.status === 'ok') {
             if (!parsedEvidenceByCandidate.has(index)) {
-              parsedEvidenceByCandidate.set(index, evidenceFromFetch(fetched, candidate.title, query) ?? null);
+              parsedEvidenceByCandidate.set(index, evidenceFromFetch(fetched, candidate.title, query, projectNames) ?? null);
             }
             const parsedEvidence = parsedEvidenceByCandidate.get(index);
             if (parsedEvidence) {
