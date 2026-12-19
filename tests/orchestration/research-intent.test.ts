@@ -195,3 +195,27 @@ describe('classifyResearchIntent with links only', () => {
     expect(classifyResearchIntent('compare https://a.test vs https://b.test').kind).toBe('compare');
   });
 });
+
+describe('classifyResearchIntent with a bare Reddit link (#168)', () => {
+  it('reads a standalone bare Reddit post link the same as the https form', () => {
+    expect(classifyResearchIntent('redd.it/abc123')).toEqual(classifyResearchIntent('https://redd.it/abc123'));
+    expect(classifyResearchIntent('reddit.com/r/selfhosted/comments/abc/title/').kind).toBe(classifyResearchIntent('https://reddit.com/r/selfhosted/comments/abc/title/').kind);
+  });
+});
+
+describe('intent words come from outside links (#168)', () => {
+  it('does not read "compare" in a Reddit thread slug as a comparison', () => {
+    expect(classifyResearchIntent('reddit.com/r/example/comments/abc123/compare/').kind).toBe(
+      classifyResearchIntent('https://reddit.com/r/example/comments/abc123/').kind
+    );
+    expect(classifyResearchIntent('https://reddit.com/r/example/comments/abc123/compare/').kind).toBe(
+      classifyResearchIntent('https://reddit.com/r/example/comments/abc123/').kind
+    );
+  });
+
+  it('does not read "compare" in a plain https slug either', () => {
+    expect(classifyResearchIntent('https://example.com/blog/compare-vendors').kind).toBe(
+      classifyResearchIntent('https://example.com/blog/vendors').kind
+    );
+  });
+});

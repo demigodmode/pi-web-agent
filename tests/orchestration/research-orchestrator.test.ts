@@ -811,6 +811,35 @@ describe('research orchestrator types', () => {
     expect(result.metadata.caveatReasons).not.toContain('unreadable-direct-source');
   });
 
+  it('refuses a bare Reddit link in the query the same way as a pasted one (#168)', async () => {
+    const fetchDirect = vi.fn(async ({ url }) => ({
+      status: 'error' as const,
+      url,
+      metadata: { method: 'http' as const, cacheHit: false },
+      error: {
+        code: 'SITE_BLOCKS_AUTOMATION',
+        message: "Reddit blocks automated reads, so this page can't be read.",
+        failure: { kind: 'site_blocks_automation' as const }
+      }
+    }));
+    const headlessFetch = vi.fn(async () => { throw new Error('unexpected headless retry'); });
+
+    const orchestrator = createResearchOrchestrator({
+      worker: {
+        run: vi.fn(async () => ({ searchQueries: [], evidence: [], gaps: [], lowValueOutcomes: [], exhaustedBudget: false }))
+      },
+      fetchDirect,
+      headlessFetch
+    });
+
+    const result = await orchestrator.run({ query: 'what about reddit.com/r/selfhosted/comments/abc/example/' });
+
+    expect(fetchDirect).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://reddit.com/r/selfhosted/comments/abc/example' }));
+    expect(headlessFetch).not.toHaveBeenCalled();
+    expect(result.metadata.siteBlockedReads).toBe(1);
+    expect(result.metadata.caveatReasons).toContain('site-blocks-automation');
+  });
+
   it('records a clear gap when a direct thread url cannot be read reliably', async () => {
     const fetchDirect = vi.fn(async ({ url }) => ({
       status: 'needs_headless' as const,
@@ -1603,5 +1632,40 @@ describe('research orchestrator search passes', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('research orchestrator with a bare Reddit link (#168)', () => {
+  it.each(['redd.it/abc123', 'https://redd.it/abc123', '**https://redd.it/abc123**'])('refuses %s once with no search calls', async (query) => {
+    const fetchDirect = vi.fn(async ({ url }) => ({
+      status: 'error' as const,
+      url,
+      metadata: { method: 'http' as const, cacheHit: false },
+      error: { code: 'SITE_BLOCKS_AUTOMATION', message: "Reddit blocks automated reads, so this page can't be read.", failure: { kind: 'site_blocks_automation' as const } }
+    }));
+    const worker = { run: vi.fn(async () => ({ searchQueries: [], evidence: [], gaps: [], lowValueOutcomes: [], exhaustedBudget: false })) };
+    const result = await createResearchOrchestrator({ worker, fetchDirect, headlessFetch: vi.fn() }).run({ query });
+
+    expect(fetchDirect).toHaveBeenCalledTimes(1);
+    expect(fetchDirect).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://redd.it/abc123' }));
+    expect(worker.run).not.toHaveBeenCalled();
+    expect(result.metadata.siteBlockedReads).toBe(1);
+  });
+});
+
+describe('research orchestrator with a Reddit slug that has intent words (#168)', () => {
+  it.each(['reddit.com/r/example/comments/abc123/compare/', 'https://reddit.com/r/example/comments/abc123/compare/'])('refuses %s once and runs no research pass', async (query) => {
+    const fetchDirect = vi.fn(async ({ url }) => ({
+      status: 'error' as const,
+      url,
+      metadata: { method: 'http' as const, cacheHit: false },
+      error: { code: 'SITE_BLOCKS_AUTOMATION', message: "Reddit blocks automated reads, so this page can't be read.", failure: { kind: 'site_blocks_automation' as const } }
+    }));
+    const worker = { run: vi.fn(async () => ({ searchQueries: [], evidence: [], gaps: [], lowValueOutcomes: [], exhaustedBudget: false })) };
+    const result = await createResearchOrchestrator({ worker, fetchDirect, headlessFetch: vi.fn() }).run({ query });
+
+    expect(fetchDirect).toHaveBeenCalledTimes(1);
+    expect(worker.run).not.toHaveBeenCalled();
+    expect(result.metadata.siteBlockedReads).toBe(1);
   });
 });
